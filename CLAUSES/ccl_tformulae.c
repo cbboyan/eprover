@@ -398,6 +398,19 @@ static FunCode tptp_quantor_parse(Sig_p sig, Scanner_p in)
    FunCode res;
 
    CheckInpTok(in, UnivQuantor|ExistQuantor|LambdaQuantor);
+   if(TestInpTok(in, UnivQuantor|ExistQuantor))
+   {
+      if(TestTok(LookToken(in, 1), GreaterSign))
+      {
+         AktTokenError(in, "Quantification over types (!>, TF1/TH1 "
+                       "polymorphism) is not supported", false);
+      }
+      if(TestTok(LookToken(in, 1), UnivQuantor|ExistQuantor))
+      {
+         AktTokenError(in, "The THF constants !! and ?? are not "
+                       "supported (use ! and ? instead)", false);
+      }
+   }
    if(TestInpTok(in, ExistQuantor))
    {
       res = sig->qex_code;
@@ -414,6 +427,47 @@ static FunCode tptp_quantor_parse(Sig_p sig, Scanner_p in)
    NextToken(in);
 
    return res;
+}
+
+
+/*-----------------------------------------------------------------------
+//
+// Function: parse_bound_var()
+//
+//   Parse the variable bound by a quantifier, optionally annotated
+//   with a type ("X" or "X:type"), and bind its name to a variable of
+//   that type. An unannotated variable has the default type ($i),
+//   independent of any earlier use of the name (in TFF, the same
+//   name may be used with different types in different
+//   formulas). Return NULL if the next token is not a variable.
+//
+// Global Variables: -
+//
+// Side Effects    : Input, binds the name in terms->vars
+//
+/----------------------------------------------------------------------*/
+
+static Term_p parse_bound_var(Scanner_p in, TB_p terms)
+{
+   DStr_p id = DStrAlloc();
+   Type_p type;
+   Term_p var = NULL;
+
+   if(TermParseOperator(in, id) == FSIdentVar)
+   {
+      if(TestInpTok(in, Colon))
+      {
+         AcceptInpTok(in, Colon);
+         type = TypeBankParseType(in, terms->sig->type_bank);
+      }
+      else
+      {
+         type = terms->vars->sort_table->default_type;
+      }
+      var = VarBankExtNameAssertAllocSort(terms->vars, DStrView(id), type);
+   }
+   DStrFree(id);
+   return var;
 }
 
 
@@ -449,8 +503,8 @@ static TFormula_p quantified_tform_tptp_parse(Scanner_p in,
    /* Enter a new scope for variables (exit scope before exiting function) */
    VarBankPushEnv(terms->vars);
 
-   var = TBTermParse(in, terms);
-   if(!TermIsFreeVar(var))
+   var = parse_bound_var(in, terms);
+   if(!var)
    {
       Error("%s Variable expected, non-variable term found",
             SYNTAX_ERROR,
@@ -677,8 +731,8 @@ static TFormula_p quantified_tform_tstp_parse(Scanner_p in,
    /* Enter a new scope for variables (exit scope before exiting function) */
    VarBankPushEnv(terms->vars);
 
-   var = TBTermParse(in, terms);
-   if(!TermIsFreeVar(var))
+   var = parse_bound_var(in, terms);
+   if(!var)
    {
       Error("%s Variable expected, non-variable term found",
             SYNTAX_ERROR,
@@ -951,13 +1005,17 @@ static TFormula_p literal_tform_tstp_parse(Scanner_p in, TB_p terms)
 //
 // Function: tformula_collect_freevars()
 //
-//   Collect the _free_ variables in form in *vars. This is somewhat
-//   tricky. We require that initially all variables have TPIsFreeVar
-//   set.
+//   Collect the _free_ variables in form in *vars. Variables bound
+//   by an enclosing quantifier carry TPIsBoundVar while their scope
+//   is traversed. The old state is restored afterwards, so a variable
+//   bound twice on one path stays bound, and all variables are
+//   unmarked again when the traversal is done. This requires that
+//   initially no variable has TPIsBoundVar set (the default).
 //
 // Global Variables: -
 //
-// Side Effects    : Memory operations, changes TPIsFreeVar.
+// Side Effects    : Memory operations, temporarily changes
+//                   TPIsBoundVar.
 //
 /----------------------------------------------------------------------*/
 
@@ -965,24 +1023,25 @@ static void tformula_collect_freevars(TB_p bank, TFormula_p form, OrdSet_p *vars
 {
    TermProperties old_prop;
 
-   if(form->f_code == SIG_LET_CODE)
-   {
-      tformula_collect_freevars(bank, form->args[form->arity-1], vars);
-   }
-   else if(TermIsDBVar(form))
+   if(TermIsDBVar(form))
    {
       return;
    }
+   else if(form->f_code == SIG_LET_CODE)
+   {
+      tformula_collect_freevars(bank, form->args[form->arity-1], vars);
+   }
    else if(TFormulaIsQuantified(bank->sig, form) && form->arity == 2)
    {
-      old_prop = TermCellGiveProps(form->args[0], TPIsFreeVar);
-      TermCellDelProp(form->args[0], TPIsFreeVar);
+      old_prop = TermCellGiveProps(form->args[0], TPIsBoundVar);
+      TermCellSetProp(form->args[0], TPIsBoundVar);
       tformula_collect_freevars(bank, form->args[1], vars);
+      TermCellDelProp(form->args[0], TPIsBoundVar);
       TermCellSetProp(form->args[0], old_prop);
    }
    else if(TermIsFreeVar(form))
    {
-      if(TermCellQueryProp(form, TPIsFreeVar))
+      if(!TermCellQueryProp(form, TPIsBoundVar))
       {
          OrdSetStore(vars, form);
       }
@@ -992,7 +1051,7 @@ static void tformula_collect_freevars(TB_p bank, TFormula_p form, OrdSet_p *vars
       for(int i=0; i<form->arity; i++)
       {
          if(TermIsFreeVar(form->args[i]) &&
-            TermCellQueryProp(form->args[i], TPIsFreeVar))
+            !TermCellQueryProp(form->args[i], TPIsBoundVar))
          {
             OrdSetStore(vars, form->args[i]);
          }
@@ -1465,9 +1524,10 @@ Term_p EncodePredicateAsEqn(TB_p bank, TFormula_p f)
 //
 // Function: TFormulaIsPropConst()
 //
-//   Return true iff the formula is the encoding of one of the
-//   propositional constants i.e. $eqn($true,$true)$ (if posive is
-//   true) or $neqn($true, $true).
+//   Return true iff the formula is one of the propositional
+//   constants, i.e. $eqn($true,$true) or $true (if positive is true)
+//   or $neqn($true, $true) or $false. The bare constants occur
+//   e.g. after TFormulaExpandLiterals().
 //
 // Global Variables:
 //
@@ -1479,6 +1539,10 @@ bool TFormulaIsPropConst(Sig_p sig, TFormula_p form, bool positive)
 {
    FunCode f_code = SigGetEqnCode(sig, positive);
 
+   if(form->f_code == (positive?SIG_TRUE_CODE:SIG_FALSE_CODE))
+   {
+      return true;
+   }
    if(form->f_code!=f_code)
    {
       return false;
@@ -2255,15 +2319,169 @@ bool TFormulaVarIsFree(TB_p bank, TFormula_p form, Term_p var)
 //
 // Global Variables: -
 //
-// Side Effects    : Memory operations, changes TPIsFreeVar.
+// Side Effects    : Memory operations
 //
 /----------------------------------------------------------------------*/
 
 void TFormulaCollectFreeVars(TB_p bank, TFormula_p form, OrdSet_p *vars)
 {
-   VarBankVarsSetProp(bank->vars, TPIsFreeVar);
    tformula_collect_freevars(bank, form, vars);
 }
+
+/*-----------------------------------------------------------------------
+//
+// Function: TFormulaFreeVarSet()
+//
+//   Return the set of free variables of form (which must not be a
+//   free variable itself) as a bit vector with bit
+//   TFormulaFreeVarSetIndex(X) for each free variable X. The set is
+//   computed on first use and stored in form->freevarset (marked by
+//   TPHasFreeVarSet), and form is pushed onto annotated. The set belongs
+//   to the cell: do not change or free it. Ground formulas and de
+//   Bruijn variables have the empty set and are not annotated.
+//
+//   As long as any cell carries a set, its binding field is in use
+//   and must not be dereferenced. Call TFormulaFreeVarSetsFree() with
+//   the same stack before anything else uses bindings.
+//
+// Global Variables: -
+//
+// Side Effects    : Memory operations, annotates cells
+//
+/----------------------------------------------------------------------*/
+
+BitVec_p TFormulaFreeVarSet(TB_p bank, TFormula_p form, PStack_p annotated)
+{
+   BitVec_p set = NULL;
+   int      i;
+
+   assert(!TermIsFreeVar(form));
+
+   if(TermCellQueryProp(form, TPHasFreeVarSet))
+   {
+      return form->freevarset;
+   }
+   if(TermIsDBVar(form) || TermIsGround(form))
+   {
+      return NULL;
+   }
+   if(form->f_code == SIG_LET_CODE)
+   {
+      /* As tformula_collect_freevars(): only the body counts */
+      i = form->arity-1;
+      if(TermIsFreeVar(form->args[i]))
+      {
+         BitVecInsert(&set, TFormulaFreeVarSetIndex(form->args[i]));
+      }
+      else
+      {
+         BitVecUnionInto(&set, TFormulaFreeVarSet(bank, form->args[i],
+                                                  annotated));
+      }
+   }
+   else if(TFormulaIsQuantified(bank->sig, form) && form->arity == 2)
+   {
+      assert(TermIsFreeVar(form->args[0]));
+      if(TermIsFreeVar(form->args[1]))
+      {
+         BitVecInsert(&set, TFormulaFreeVarSetIndex(form->args[1]));
+      }
+      else
+      {
+         set = BitVecCopy(TFormulaFreeVarSet(bank, form->args[1], annotated));
+      }
+      BitVecDelete(&set, TFormulaFreeVarSetIndex(form->args[0]));
+   }
+   else
+   {
+      for(i=0; i<form->arity; i++)
+      {
+         if(TermIsFreeVar(form->args[i]))
+         {
+            BitVecInsert(&set, TFormulaFreeVarSetIndex(form->args[i]));
+         }
+         else
+         {
+            BitVecUnionInto(&set, TFormulaFreeVarSet(bank, form->args[i],
+                                                     annotated));
+         }
+      }
+   }
+#ifdef ENABLE_LFHO
+   if(TermIsAppliedFreeVar(form) && form->binding)
+   {
+      /* The deref cache of an applied variable keeps the head
+         binding it was computed for in binding (see BINDING_FRESH).
+         No variable is bound here, so the cache is stale and can be
+         dropped to free the field. */
+      assert(!BINDING_FRESH(form));
+      TermSetCache(form, NULL);
+      form->binding = NULL;
+   }
+#endif
+   assert(!form->binding);
+   form->freevarset = set;
+   TermCellSetProp(form, TPHasFreeVarSet);
+   PStackPushP(annotated, form);
+
+   return set;
+}
+
+
+/*-----------------------------------------------------------------------
+//
+// Function: TFormulaFreeVarSetHasVar()
+//
+//   Return true if var occurs free in form. Unlike TFormulaFreeVarSet(),
+//   form may be a variable. See there for annotated.
+//
+// Global Variables: -
+//
+// Side Effects    : As TFormulaFreeVarSet()
+//
+/----------------------------------------------------------------------*/
+
+bool TFormulaFreeVarSetHasVar(TB_p bank, TFormula_p form, Term_p var,
+                              PStack_p annotated)
+{
+   assert(TermIsFreeVar(var));
+
+   if(TermIsFreeVar(form))
+   {
+      return form == var;
+   }
+   return BitVecContains(TFormulaFreeVarSet(bank, form, annotated),
+                         TFormulaFreeVarSetIndex(var));
+}
+
+
+/*-----------------------------------------------------------------------
+//
+// Function: TFormulaFreeVarSetsFree()
+//
+//   Free the variable sets of all cells on annotated, reset their
+//   binding fields to NULL and empty the stack.
+//
+// Global Variables: -
+//
+// Side Effects    : Memory operations
+//
+/----------------------------------------------------------------------*/
+
+void TFormulaFreeVarSetsFree(PStack_p annotated)
+{
+   Term_p form;
+
+   while(!PStackEmpty(annotated))
+   {
+      form = PStackPopP(annotated);
+      assert(TermCellQueryProp(form, TPHasFreeVarSet));
+      BitVecFree(form->freevarset);
+      form->binding = NULL;
+      TermCellDelProp(form, TPHasFreeVarSet);
+   }
+}
+
 
 /*-----------------------------------------------------------------------
 //
@@ -2273,7 +2491,7 @@ void TFormulaCollectFreeVars(TB_p bank, TFormula_p form, OrdSet_p *vars)
 //
 // Global Variables: -
 //
-// Side Effects    : Memory operations, changes TPIsFreeVar.
+// Side Effects    : Memory operations
 //
 /----------------------------------------------------------------------*/
 
@@ -2296,7 +2514,7 @@ bool TFormulaIsClosed(TB_p bank, TFormula_p form)
 //
 // Global Variables: -
 //
-// Side Effects    : Changes TPIsFreeVar in variable cells.
+// Side Effects    : Memory operations
 //
 /----------------------------------------------------------------------*/
 
@@ -2485,7 +2703,6 @@ TFormula_p TFormulaClosure(TB_p bank, TFormula_p form, bool universal)
 {
    OrdSet_p vars = NULL;
 
-   VarBankVarsSetProp(bank->vars, TPIsFreeVar);
    TFormulaCollectFreeVars(bank, form, &vars);
    form = TFormulaAddQuantors(bank, form, universal, vars);
    OrdSetFree(vars);

@@ -103,7 +103,7 @@ OptCell opts[] =
     ReqArg, NULL,
     "Redirect output into the named file (this affects only some "
     "output, as most is written to automatically generated files "
-    "based on the input and filter names."},
+    "based on the input and filter names)."},
 
    {OPT_SILENT,
     's', "silent",
@@ -120,23 +120,23 @@ OptCell opts[] =
     'f', "filter",
     ReqArg, NULL,
     "Specify the filter definition file. If not set, the system "
-    "will uses the built-in default."},
+    "will use the built-in default."},
 
    {OPT_SEED_SYMBOLS,
     'S', "seed-symbols",
     OptArg, "p",
     "Enable artificial seeding of the axiom selection process and determine "
-    "which symbol classes should be used to generate different sets."
+    "which symbol classes should be used to generate different sets. "
     "The argument is a string of letters, each indicating one class of "
     "symbols to use. 'p' indicates predicate symbols, 'f' non-constant "
     "function symbols, and 'c' constants. Note that this will create "
-    "potentially multiple output files for each activated symbols."},
+    "potentially multiple output files for each activated symbol class."},
 
    {OPT_SEEDS,
     '\0', "seeds",
     ReqArg, NULL,
     "Explicitly specify the symbols that should be used as seed symbols for "
-    "axiom extraction. This overwrites --seed-subsample and --seed-symbols."},
+    "axiom extraction. This overrides --seed-subsample and --seed-symbols."},
 
    {OPT_SEED_SUBSAMPLE,
     '\0', "seed-subsample",
@@ -150,14 +150,14 @@ OptCell opts[] =
    {OPT_SEED_METHODS,
     'm', "seed-method",
     OptArg, "lda",
-    "Specify how to select seed axioms when artificially seeding is used."
+    "Specify how to select seed axioms when artificial seeding is used. "
     "The argument is a string of letters, each indicating one method to "
-    "use. The letters are: \n"
+    "use. The letters are:\n"
     "'l': use the syntactically largest axiom in which the seed symbol occurs.\n"
     "'d': use the most diverse axiom in which the seed symbol occurs, i.e. "
-    "the symbol with the largest set of different symbols.\n"
+    "the axiom with the largest set of different symbols.\n"
     "'a': use all axioms in which the seed symbol occurs.\n"
-    "For 'l' and 'd', if there are multiple candidates, use the first one."
+    "For 'l' and 'd', if there are multiple candidates, use the first one. "
     "If the option is not set, 'a' is assumed."},
 
    {OPT_DUMP_FILTER,
@@ -183,8 +183,8 @@ OptCell opts[] =
    {OPT_TPTP_PARSE,
     '\0', "tptp-in",
     NoArg, NULL,
-    "Parse TPTP-2 format instead of E-LOP (but note that includes are "
-    "handled according to TPTP-3 semantics)."},
+    "Set TPTP-2 as the input format (but note that includes are "
+    "still handled according to TPTP-3 semantics)."},
 
    {OPT_TPTP_FORMAT,
     '\0', "tptp-format",
@@ -204,10 +204,10 @@ OptCell opts[] =
    {OPT_TSTP_PARSE,
     '\0', "tstp-in",
     NoArg, NULL,
-    "Parse TPTP-3 format instead of E-LOP (Note that TPTP-3 syntax "
-    "is still under development, and the version in E may not be "
-    "fully conforming at all times. E works on all TPTP 6.3.0 FOF "
-    "and CNF input files (including includes)."},
+    "Set TPTP-3 as the input format. TPTP-3 syntax is under ongoing "
+    "development, and any given version in E may not be "
+    "fully conforming at all times. E works on all TPTP 9.2.1 FOF "
+    "and CNF files (including includes)."},
 
    {OPT_TSTP_FORMAT,
     '\0', "tstp-format",
@@ -386,6 +386,115 @@ void find_seed_symbols(Sig_p sig, PStack_p result)
       }
    }
 }
+/*-----------------------------------------------------------------------
+//
+// Function: seed_formula()
+//
+//   Make form a hypothesis (so that the hypothesis-based filters
+//   use it as a seed), unless it already is a hypothesis or a
+//   conjecture. Push form and its old type onto changed, so that
+//   unseed_formulas() can restore it.
+//
+// Global Variables: -
+//
+// Side Effects    : Changes the type of form
+//
+/----------------------------------------------------------------------*/
+
+static void seed_formula(WFormula_p form, PStack_p changed)
+{
+   if(!FormulaIsHypothesis(form) && !FormulaIsConjecture(form))
+   {
+      PStackPushP(changed, form);
+      PStackPushInt(changed, FormulaQueryType(form));
+      FormulaSetType(form, CPTypeHypothesis);
+   }
+}
+
+
+/*-----------------------------------------------------------------------
+//
+// Function: unseed_formulas()
+//
+//   Restore the original types of all formulas changed by
+//   seed_formula() and recorded on changed.
+//
+// Global Variables: -
+//
+// Side Effects    : Changes formula types, empties changed
+//
+/----------------------------------------------------------------------*/
+
+static void unseed_formulas(PStack_p changed)
+{
+   FormulaProperties type;
+   WFormula_p        form;
+
+   while(!PStackEmpty(changed))
+   {
+      type = PStackPopInt(changed);
+      form = PStackPopP(changed);
+      FormulaSetType(form, type);
+   }
+}
+
+
+/*-----------------------------------------------------------------------
+//
+// Function: seeded_filter_run()
+//
+//   Run all hypothesis-based filters for seed_symbol, with the
+//   seeds already marked as hypotheses. seeds_label describes the
+//   seeding method in the output header, name_tag is used in the
+//   file name.
+//
+// Global Variables: -
+//
+// Side Effects    : Output, memory operations
+//
+/----------------------------------------------------------------------*/
+
+static void seeded_filter_run(StructFOFSpec_p ctrl,
+                              AxFilterSet_p filters,
+                              char* corename,
+                              FunCode seed_symbol,
+                              char* seeds_label,
+                              char* name_tag)
+{
+   Sig_p  sig  = ctrl->terms->sig;
+   DStr_p desc = DStrAlloc();
+   DStr_p name = DStrAlloc();
+   bool   pred = SigIsPredicate(sig, seed_symbol);
+
+   DStrAppendStr(desc, "% Seed symbol: ");
+   DStrAppendStr(desc, SigFindName(sig, seed_symbol));
+   DStrAppendStr(desc, " = ");
+   DStrAppendInt(desc, seed_symbol);
+   DStrAppendStr(desc, "\n% Seeds      : ");
+   DStrAppendStr(desc, seeds_label);
+   DStrAppendStr(desc, "\n% Arity      : ");
+   DStrAppendInt(desc, SigFindArity(sig, seed_symbol));
+   DStrAppendStr(desc, "\n% Type       : ");
+   DStrAppendStr(desc, pred?"Predicate\n":"Function\n");
+
+   DStrAppendStr(name, corename);
+   DStrAppendStr(name, name_tag);
+   DStrAppendStr(name, pred?"P":"F");
+   DStrAppendInt(name, SigFindArity(sig, seed_symbol));
+   DStrAppendStr(name, "_");
+   DStrAppendInt(name, seed_symbol);
+
+   printf("Name: %s\n", DStrView(name));
+
+   all_filters_problem(ctrl,
+                       filters,
+                       DStrView(name),
+                       true,
+                       DStrView(desc));
+   DStrFree(name);
+   DStrFree(desc);
+}
+
 
 /*-----------------------------------------------------------------------
 //
@@ -407,42 +516,83 @@ void seeded_filter_all(StructFOFSpec_p ctrl,
                        FunCode seed_symbol,
                        PStack_p symb_formulas)
 {
-   DStr_p desc = DStrAlloc();
-   DStr_p name = DStrAlloc();
+   PStack_p      changed = PStackAlloc();
+   PStackPointer i;
 
-   FormulaStackCondSetType(symb_formulas, CPTypeHypothesis);
-
-   DStrAppendStr(desc, "% Seed symbol: ");
-   DStrAppendStr(desc, SigFindName(ctrl->terms->sig, seed_symbol));
-   DStrAppendStr(desc, " = ");
-   DStrAppendInt(desc, seed_symbol);
-   DStrAppendStr(desc, "\n% Seeds      : All\n");
-   DStrAppendStr(desc, "% Arity      : ");
-   DStrAppendInt(desc, SigFindArity(ctrl->terms->sig, seed_symbol));
-   DStrAppendStr(desc, "\n% Type       : ");
-   DStrAppendStr(desc, SigIsPredicate(ctrl->terms->sig, seed_symbol)?
-                 "Predicate\n":"Function\n");
-
-   DStrAppendStr(name, corename);
-   DStrAppendStr(name, "_SA_");
-   DStrAppendStr(name, SigIsPredicate(ctrl->terms->sig, seed_symbol)?
-                 "P":"F");
-   DStrAppendInt(name, SigFindArity(ctrl->terms->sig, seed_symbol));
-   DStrAppendStr(name, "_");
-   DStrAppendInt(name, seed_symbol);
-
-   printf("Name: %s\n", DStrView(name));
-
-   all_filters_problem(ctrl,
-                       filters,
-                       DStrView(name),
-                       true,
-                       DStrView(desc));
-   FormulaStackCondSetType(symb_formulas, CPTypeAxiom);
-   DStrFree(name);
-   DStrFree(desc);
+   for(i=0; i<PStackGetSP(symb_formulas); i++)
+   {
+      seed_formula(PStackElementP(symb_formulas, i), changed);
+   }
+   seeded_filter_run(ctrl, filters, corename, seed_symbol, "All", "_SA_");
+   unseed_formulas(changed);
+   PStackFree(changed);
 }
 
+
+/*-----------------------------------------------------------------------
+//
+// Function: seeded_filter_best()
+//
+//    Generate seeded axiom selections based on the (first) formula
+//    in symb_formulas with the largest positive value of measure.
+//
+// Global Variables: -
+//
+// Side Effects    : Output, memory operations
+//
+/----------------------------------------------------------------------*/
+
+static void seeded_filter_best(StructFOFSpec_p ctrl,
+                               AxFilterSet_p filters,
+                               char* corename,
+                               FunCode seed_symbol,
+                               PStack_p symb_formulas,
+                               long (*measure)(WFormula_p),
+                               char* seeds_label,
+                               char* name_tag)
+{
+   PStack_p      changed = PStackAlloc();
+   long          max_val = 0, val;
+   WFormula_p    best = NULL, handle;
+   PStackPointer i;
+
+   for(i=0; i<PStackGetSP(symb_formulas); i++)
+   {
+      handle = PStackElementP(symb_formulas, i);
+      val = measure(handle);
+      if(val > max_val)
+      {
+         best = handle;
+         max_val = val;
+      }
+   }
+   if(best)
+   {
+      seed_formula(best, changed);
+   }
+   seeded_filter_run(ctrl, filters, corename, seed_symbol,
+                     seeds_label, name_tag);
+   unseed_formulas(changed);
+   PStackFree(changed);
+}
+
+
+/*-----------------------------------------------------------------------
+//
+// Function: formula_size()
+//
+//   Return the size (symbol count) of form.
+//
+// Global Variables: -
+//
+// Side Effects    : -
+//
+/----------------------------------------------------------------------*/
+
+static long formula_size(WFormula_p form)
+{
+   return TermWeight(form->tformula, 1, 1);
+}
 
 
 /*-----------------------------------------------------------------------
@@ -465,59 +615,8 @@ void seeded_filter_largest(StructFOFSpec_p ctrl,
                            FunCode seed_symbol,
                            PStack_p symb_formulas)
 {
-   DStr_p desc = DStrAlloc();
-   DStr_p name = DStrAlloc();
-   long max_size = 0, size;
-   WFormula_p largest=NULL, handle=NULL;
-   PStackPointer i;
-
-   for(i=0; i<PStackGetSP(symb_formulas); i++)
-   {
-      handle = PStackElementP(symb_formulas, i);
-      size = TermWeight(handle->tformula, 1, 1);
-      if(size > max_size)
-      {
-         largest = handle;
-         max_size = size;
-      }
-   }
-   if(largest && FormulaQueryType(largest)==CPTypeAxiom)
-   {
-      FormulaSetType(largest, CPTypeHypothesis);
-   }
-
-   DStrAppendStr(desc, "% Seed symbol: ");
-   DStrAppendStr(desc, SigFindName(ctrl->terms->sig, seed_symbol));
-   DStrAppendStr(desc, " = ");
-   DStrAppendInt(desc, seed_symbol);
-   DStrAppendStr(desc, "\n% Seeds      : Largest\n");
-   DStrAppendStr(desc, "% Arity      : ");
-   DStrAppendInt(desc, SigFindArity(ctrl->terms->sig, seed_symbol));
-   DStrAppendStr(desc, "\n% Type       : ");
-   DStrAppendStr(desc, SigIsPredicate(ctrl->terms->sig, seed_symbol)?
-                 "Predicate\n":"Function\n");
-
-   DStrAppendStr(name, corename);
-   DStrAppendStr(name, "_SL_");
-   DStrAppendStr(name, SigIsPredicate(ctrl->terms->sig, seed_symbol)?
-                 "P":"F");
-   DStrAppendInt(name, SigFindArity(ctrl->terms->sig, seed_symbol));
-   DStrAppendStr(name, "_");
-   DStrAppendInt(name, seed_symbol);
-
-   printf("Name: %s\n", DStrView(name));
-
-   all_filters_problem(ctrl,
-                       filters,
-                       DStrView(name),
-                       true,
-                       DStrView(desc));
-   if(largest && FormulaQueryType(largest)==CPTypeHypothesis)
-   {
-      FormulaSetType(handle, CPTypeAxiom);
-   }
-   DStrFree(name);
-   DStrFree(desc);
+   seeded_filter_best(ctrl, filters, corename, seed_symbol, symb_formulas,
+                      formula_size, "Largest", "_SL_");
 }
 
 
@@ -541,59 +640,8 @@ void seeded_filter_diverse(StructFOFSpec_p ctrl,
                            FunCode seed_symbol,
                            PStack_p symb_formulas)
 {
-   DStr_p desc = DStrAlloc();
-   DStr_p name = DStrAlloc();
-   long max_size = 0, size;
-   WFormula_p largest=NULL, handle = NULL;
-   PStackPointer i;
-
-   for(i=0; i<PStackGetSP(symb_formulas); i++)
-   {
-      handle = PStackElementP(symb_formulas, i);
-      size = WFormulaSymbolDiversity(handle);
-      if(size > max_size)
-      {
-         largest = handle;
-         max_size = size;
-      }
-   }
-   if(largest && FormulaQueryType(largest)==CPTypeAxiom)
-   {
-      FormulaSetType(handle, CPTypeHypothesis);
-   }
-
-   DStrAppendStr(desc, "% Seed symbol: ");
-   DStrAppendStr(desc, SigFindName(ctrl->terms->sig, seed_symbol));
-   DStrAppendStr(desc, " = ");
-   DStrAppendInt(desc, seed_symbol);
-   DStrAppendStr(desc, "\n% Seeds      : Diverse\n");
-   DStrAppendStr(desc, "% Arity      : ");
-   DStrAppendInt(desc, SigFindArity(ctrl->terms->sig, seed_symbol));
-   DStrAppendStr(desc, "\n% Type       : ");
-   DStrAppendStr(desc, SigIsPredicate(ctrl->terms->sig, seed_symbol)?
-                 "Predicate\n":"Function\n");
-
-   DStrAppendStr(name, corename);
-   DStrAppendStr(name, "_SD_");
-   DStrAppendStr(name, SigIsPredicate(ctrl->terms->sig, seed_symbol)?
-                 "P":"F");
-   DStrAppendInt(name, SigFindArity(ctrl->terms->sig, seed_symbol));
-   DStrAppendStr(name, "_");
-   DStrAppendInt(name, seed_symbol);
-
-   printf("Name: %s\n", DStrView(name));
-
-   all_filters_problem(ctrl,
-                       filters,
-                       DStrView(name),
-                       true,
-                       DStrView(desc));
-   if(largest && FormulaQueryType(largest)==CPTypeHypothesis)
-   {
-      FormulaSetType(largest, CPTypeAxiom);
-   }
-   DStrFree(name);
-   DStrFree(desc);
+   seeded_filter_best(ctrl, filters, corename, seed_symbol, symb_formulas,
+                      WFormulaSymbolDiversity, "Diverse", "_SD_");
 }
 
 /*-----------------------------------------------------------------------
@@ -1044,13 +1092,13 @@ but still are likely to contain all the axioms necessary for a proof\n\
 (if one exists).\n\
 \n\
 In default mode, the program reads a problem specification and an\n\
-(optional) filter specification, and produces one reduced output file \n\
+(optional) filter specification, and produces one reduced output file\n\
 for each filter given. Note that while all standard input formats (LOP,\n\
-TPTP-2 and TPTP-3 are supported, output is only and automatically in\n\
+TPTP-2 and TPTP-3) are supported, output is only and automatically in\n\
 TPTP-3. Also note that unlike most of the other tools in the E\n\
 distribution, this program does not support pipe-based input and output,\n\
 since it uses file names generated from the input file name and filter\n\
-names to store the different result files\n\
+names to store the different result files.\n\
 \n");
    PrintOptions(stdout, opts, "Options:\n\n");
    fprintf(out, "\n\n" E_FOOTER);

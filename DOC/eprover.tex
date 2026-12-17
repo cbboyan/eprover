@@ -22,10 +22,14 @@
 \renewcommand{\topfraction}{.9}
 
 \author{Stephan Schulz}
-\title{\includegraphics[width=4cm]{eicon333.png}\\[5ex]E 3.3\\[1.5ex]User Manual\\[1.5ex]{\normalsize --preliminary
+\title{\includegraphics[width=4cm]{eicon333.png}\\[5ex]E 3.5\\[1.5ex]User Manual\\[1.5ex]{\normalsize --preliminary
     version--}}
 
 \makeindex{}
+% Long option and weight function names do not fit the index columns
+% when justified
+\let\origtheindex\theindex
+\renewcommand{\theindex}{\origtheindex\small\raggedright}
 
 \begin{document}
 \maketitle{}
@@ -47,7 +51,7 @@
 \label{sec:intro}
 
 This is a short and currently quite sketchy documentation of the
-equational theorem prover E. E is an purely equational theorem prover
+equational theorem prover E. E is a purely equational theorem prover
 for full first-order logic with equality, and, as of E~3.0, for
 monomorphic higher-order logic. It is primarily based on
 paramodulation and rewriting. This means that E reads a set of
@@ -63,9 +67,9 @@ productively by several independent groups of people. This manual
 should enable you to experiment with the prover and to use some of its
 more advanced features. Be aware that it often lags behind the
 implementation. The ultimate reference is the source code. Also, the
-help page (produced \texttt{eprover -h} and equivalent to the UNIX man
+help page (produced by \texttt{eprover -h} and equivalent to the UNIX man
 page delivered with the prover) is always an up-to-date documentation
-of the available command line options
+of the available command line options.
 
 The manual assumes a working knowledge of refutational theorem
 proving, which can be gained from e.g.~\cite{CL73}. The calculus is
@@ -78,9 +82,9 @@ descriptions are~\cite{Schulz:LPAR-2013} (including the extension to
 many-sorted logic) and~\cite{SCV:CADE-2019} (including optional
 extension to LFHO and integration of PicoSAT). A more extensive
 description of the LFHO extension can be found
-in~\cite{VBCS:TACAS-2019,VBCS:STTT-2021}. Extensions to full higher
-order logic are covered in~\cite{VBS:TACAS-2023}. Most papers on E and
-much more information is available at or a few hops away from the E
+in~\cite{VBCS:TACAS-2019,VBCS:STTT-2021}. Extensions to full higher-order
+logic are covered in~\cite{VBS:TACAS-2023}. Most papers on E and
+much more information are available at or a few hops away from the E
 home page, \url{https://www.eprover.org}.
 
 Some other provers have influenced the design of E and may be
@@ -110,29 +114,29 @@ for higher-order logic.
   \small
   \begin{tabular}{lp{8cm}}
     \hline
-    \texttt{--satauto}
+    \texttt{--satauto}\index{satauto@\texttt{--satauto}}
     & Choose literal selection strategy,  clause
       evaluation heuristic, term ordering and other search parameters
       automagically\index{xyzzy}, based on problem features.\\
-    \texttt{--auto}
+    \texttt{--auto}\index{auto@\texttt{--auto}}
     & As \texttt{--satauto}, but add heuristic
-      specification pruning using one of several instantiation of the SInE
+      specification pruning using one of several instantiations of the SInE
       algorithm~\cite{HV:CADE-2011} for large specifications. This makes
       the prover potentially incomplete.\\
-    \texttt{--auto-schedule[=k]}
+    \texttt{--auto-schedule[=k]}\index{auto-schedule@\texttt{--auto-schedule}}\index{strategy scheduling}
     & As \texttt{--auto}, but try not one, but
       several different strategies. If the optional argument is given, E
-      will uses up to that number of cores to run the schedule in
+      will use up to that number of cores to run the schedule in
       parallel.\\
-    \texttt{--memory-limit=xx}
+    \texttt{--memory-limit=xx}\index{memory-limit@\texttt{--memory-limit}}\index{resource limits!memory}
     & Tell the prover how much memory
       (measured in MB) to use at most. In automatic mode E will optimize
-      its behaviour for this amount (3 2~MB will work, 256~MB is
+      its behaviour for this amount (32~MB will work, 256~MB is
       reasonable, 1024~MB is what I use. \emph{More is
       better}\footnotemark, but if you go over
       your physical memory, you will probably experience \emph{very} heavy
       swapping.) Due to limitations of \texttt{rlim\_t}, values over 2047
-      may not work on all platforms. If you have ab up-to-date machine
+      may not work on all platforms. If you have an up-to-date machine
       and plan on running the prover for a few minutes at most, this has
       become a lot less critical than in the past.\\
     \hline
@@ -146,7 +150,7 @@ for higher-order logic.
 
 E is controlled by a very wide range of parameters. However, if you do
 not want to bother with the details, you can leave configuration for a
-problem to the prover. To use this feature, use the command
+problem to the prover.\index{automatic mode} To use this feature, use the command
 line options from Table~\ref{tab:auto_options}.
 
 \begin{example}
@@ -171,17 +175,17 @@ paramodulation and rewriting. As such, it implements an instance of
 the superposition calculus described in~\cite{BG94}. We have added
 some stronger contraction rules and a more general approach to literal
 selection, and have also extended the calculus to simple, monomorphic
-many-sorted logic (in the sense of the TPTP-3 TFF
+many-sorted logic\index{many-sorted logic} (in the sense of the TPTP-3 TFF
 format~\cite{SSCB:LPAR-2012}).
 
-The core proof procedure is a variant of the \emph{given-clause}
-algorithm. However, before proof search in clause normal form (CNF)
+The core proof procedure is a variant of the \emph{given-clause}\index{given clause}
+algorithm. However, before proof search in clause normal form (CNF)\index{clause normal form}\index{CNF|see{clause normal form}}
 begins, various transformations can be applied to the input
 problem. In particular, E processes not only clausal problems, but can
 read full first order format, including a rich set of formula roles,
 logical operators and quantifiers. This format is reduced to clause
 normal form in a way that the CNF is unsatisfiable if and only if the
-original problem is provable (if an explicit \emph{conjecture} is
+original problem is provable (if an explicit \emph{conjecture}\index{conjecture} is
 given) or itself unsatisfiable.
 
 
@@ -209,8 +213,8 @@ of type $(S_1, \ldots, S_n) \to T$.
 \emph{terms} over \emph{F} and \emph{V}, defined as follows:
 $x \in V_{S_i}$ is a term of sort $S_i$. If
 $f:(S_1, \ldots, S_n) \to T$ is a function symbol in $F$ and
-$t_1, \ldots t_n$ are terms of sorts $S_1, \ldots S_n$, respectively,
-then $f(s_1, \ldots, s_n)$ is a term of sort $T$. We require that the
+$t_1, \ldots, t_n$ are terms of sorts $S_1, \ldots, S_n$, respectively,
+then $f(t_1, \ldots, t_n)$ is a term of sort $T$. We require that the
 $S_i\not=\mathtt{\$o}$, and call function symbols with resulting type
 \texttt{\$o} \emph{predicate symbols}.
 
@@ -234,7 +238,7 @@ arbitrary literal.\footnote{Non-equational literals are encoded as
   simplicity.} Literals can be represented as multi-sets of multi-sets
 of terms, with \eqn{s}{t} represented as $\{\{s\},\{t\}\}$ and
 \neqn{s}{t} represented as $\{\{s, t\}\}$.  A \emph{ground reduction
-  ordering}\index{ordering}\index{reduction ordering} $>$ is a
+  ordering}\index{term ordering!reduction ordering}\index{reduction ordering|see{term ordering}}\index{ordering|see{term ordering}} $>$ is a
 Noetherian partial ordering that is stable w.r.t. the term structure
 and substitutions and total on ground terms. $>$ can be extended to an
 ordering $>_L$ on literals by comparing the multi-set representation
@@ -247,7 +251,7 @@ disjunctions of literals, $\ueqn{s_1}{t_1} \vee \ueqn{s_2}{t_2} \ldots
 of all clauses with function symbols $F$, predicate symbols $P$ and
 variables $V$. If $\mathcal{C}$ is a clause, we denote the (multi-)set
 of positive literals in $\mathcal{C}$ by $\mathcal{C^+}$ and the
-(multi-)set of negative literals in $\mathcal{C}$ by $\mathcal{C^-}$
+(multi-)set of negative literals in $\mathcal{C}$ by $\mathcal{C^-}$.
 We extend $>_L$ to clauses by defining $>_C = >_L>_L$, i.e.\ we
 compare clauses as multi-sets of literals.
 
@@ -272,14 +276,14 @@ and denote it by $\mw{mgu}(s,t)$.
 
 In the following, most inferences between clauses are performed at
 particular literals of the clauses. Inference literals can be
-determined the term ordering, or, sometimes, by \emph{selection}.  The
+determined by the term ordering, or, sometimes, by \emph{selection}.  The
 introduction of an extended notion of \emph{literal selection} has
 improved the performance of E significantly. The necessary concepts
 are explained in the following.
 
 \begin{definition}[Selection functions]
   \label{def:basics:inferences:selection}
-  \index{selection functions}
+  \index{literal!selection}\index{selection function|see{literal, selection}}
   $\mw{sel}:\mw{Clauses(F,P,V)} \rightarrow \mw{Clauses(F,P,V)}$ is a
   \emph{selection function}, if it has the following properties for
   all clauses $\mathcal{C}$:
@@ -332,9 +336,9 @@ We combine these in the notion of \emph{eligible literals}.
 
 The calculus is represented in the form of inference rules. For
 convenience, we distinguish two types of inference rules. For
-\emph{generating} inference rules, written with a single line
+\emph{generating}\index{inference!generating} inference rules, written with a single line
 separating preconditions and results, the result is added to the set
-of all clauses. For \emph{contracting} inference rules, written with a
+of all clauses. For \emph{contracting}\index{inference!contracting} inference rules, written with a
 double line, the result clauses are substituted for the clauses in the
 precondition. In the following, $u$, $v$, $s$ and $t$ are terms,
 $\sigma$ is a substitution and $R$, $S$ and $T$ are (partial) clauses.
@@ -381,7 +385,7 @@ variables.
 
 
  \item \emph{Simultaneous superposition into negative
-     literals}\index{simultaneous superposition}
+     literals}\index{superposition!simultaneous}
 
     \bigskip (SSN) \GInferenz{\eqn{s}{t} \vee S \phantom{ae} \neqn{u}{v} \vee
      R}{\sigma(S \vee (\neqn{u}{v} \vee R)[u|_p\leftarrow{}t])}{if
@@ -392,19 +396,19 @@ variables.
 
    This inference rule is an alternative to (SN). Note that the
    difference is that \emph{every} occurrence of the subterm unified
-   with the right-hand side of the rewriting clause is replaced by the
-   (instance of) the left hand side in the (instance of) the clause
+   with the left-hand side of the rewriting clause is replaced by (the
+   instance of) the right-hand side in (the instance of) the clause
    that is rewritten. This single rule usually performs better than a
    sequence of conventional superpositions in practice.
 
 \item \emph{Simultaneous superposition into positive literals}
-  \index{simultaneous superposition}
+  \index{superposition!simultaneous}
 
   \bigskip (SSP) \GInferenz{\eqn{s}{t} \vee S \phantom{ae} \eqn{u}{v}
     \vee R}{\sigma(S \vee (\eqn{u}{v} \vee R)[u|_p\leftarrow
     t])}{if $\sigma=mgu(u|_p,s)$, $\sigma(s)\not<\sigma(t)$,
     $\sigma(u)\not<\sigma(v)$, $\sigma(\eqn{s}{t})$ is eligible for
-    paramodulation, $\sigma(\neqn{u}{v})$ is eligible for resolution,
+    paramodulation, $\sigma(\eqn{u}{v})$ is eligible for resolution,
     and $u|_p \notin V$.}
 
   This inference rule is an alternative to (SP) that performs better
@@ -433,7 +437,7 @@ variables.
      general case as well~\cite{Bachmair:personal-98}.  However, the
      proof of completeness for the general case seems to be rather
      involved, as it requires a very different clause ordering than
-     the one introduced~\cite{BG94}, and we are not aware of any
+     the one introduced in~\cite{BG94}, and we are not aware of any
      existing proof in the literature. The variant rule allows
      rewriting of maximal terms of maximal literals under certain
      circumstances:
@@ -444,7 +448,7 @@ variables.
        \phantom{ae} \eqn{u[p\leftarrow{} \sigma(t)]}{v} \vee R} {if
        $u|_p = \sigma(s)$, $\sigma(s)>\sigma(t)$ and
        if \eqn{u}{v} is not eligible for
-       paramdulation or $u \not> v$ or $p \not=
+       paramodulation or $u \not> v$ or $p \not=
        \lambda$ or $\sigma$ is not a variable renaming.}
 
      \medskip \noindent This stronger rule is implemented successfully
@@ -457,13 +461,13 @@ variables.
      \eqn{u}{v} is not eligible for paramodulation or $v > u$ or $p
      \not= \lambda$.}
 
- \item \emph{Clause subsumption}\index{subsumption}:
+ \item \emph{Clause subsumption}\index{subsumption!clause}:
 
    \bigskip (CS) \CInferenz{C \phantom{ae} \sigma(C \vee R)}{C}{where
      $C$ and $R$ are arbitrary (partial) clauses and $\sigma$ is a
      substitution.}
 
- \item \emph{Equality subsumption}\index{subsumption}:
+ \item \emph{Equality subsumption}\index{subsumption!equality}:
 
    \bigskip (ES) \CInferenz{\eqn{s}{t} \phantom{ae}
      \eqn{u[p\leftarrow{} \sigma(s)]}{u[p\leftarrow{}
@@ -485,8 +489,7 @@ variables.
    \bigskip (NS) \CInferenz{\neqn{s}{t} \phantom{ae}
      \eqn{\sigma(s)}{\sigma(t)\vee R}}{\neqn{s}{t} \phantom{aee} R}{}
 
-% \item \emph{Contextual (top level) simplify-reflect\index{contextual
-%       simplify-reflect}}
+% \item \emph{Contextual (top level) simplify-reflect\index{contextual %       simplify-reflect}}
 %
 %   \bigskip (CSR) \CInferenz{\sigma(C \vee R \vee \doteqn{s}{t})
 %     \hspace{2em} C \vee \overline{\doteqn{s}{t}}}{\sigma(C \vee R)
@@ -511,14 +514,12 @@ variables.
 
    \bigskip (DR) \CInferenz{\neqn{s}{s} \vee R}{R}{}
 
- \item \emph{Destructive equality resolution}\index{equality
-     resolution}:
+ \item \emph{Destructive equality resolution}\index{equality resolution!destructive}:
 
    \bigskip (DE) \CInferenz{\neqn{x}{y} \vee R}{\sigma(R)}{if $x,y \in
      V, \sigma = mgu(x,y)$}
 
- \item \emph{Contextual literal cutting}\index{contextual literal
-     cutting}:
+ \item \emph{Contextual literal cutting}\index{contextual literal cutting}:
 
    \bigskip (CLC) \CInferenz{\sigma(C \vee R \vee
      \ueqn{s}{t}) \hspace{2em} C \vee \overline{\ueqn{s}{t}}}{\sigma(C
@@ -526,8 +527,8 @@ variables.
      $\overline{\ueqn{s}{t}}$ is the negation of $\ueqn{s}{t}$ and
      $\sigma$ is a substitution}
 
-   This rule is also known as \emph{subsumption resolution} or
-   \emph{clausal simplification}.
+   This rule is also known as \emph{subsumption resolution}\index{subsumption resolution} or
+   \emph{clausal simplification}\index{clausal simplification}.
 
 
 \item \emph{Condensing}\index{condensing}:
@@ -538,8 +539,7 @@ variables.
 
 
 
- \item \emph{Introduce definition\index{clause
-       splitting}}\footnote{This rule is always exhaustively applied to
+ \item \emph{Introduce definition\index{clause splitting}}\footnote{This rule is always exhaustively applied to
      any clause, leaving n split-off clauses and one final link clause of
      all negative propositions.}
 
@@ -569,11 +569,11 @@ variables.
 
 
 
-As \textbf{SP} only removes clauses that are \emph{composite} with
+As \textbf{SP} only removes clauses that are \emph{composite}\index{completeness} with
 respect to the remaining set of clauses, the calculus is complete. For
-the case of unit clauses, it degenerates into \emph{unfailing}
+the case of unit clauses, it degenerates into \emph{unfailing}\index{unfailing completion}
 completion~\cite{BDP89} as implemented in DISCOUNT\index{DISCOUNT}. E
-can also simulate the positive unit strategy for Horn clauses
+can also simulate the positive unit strategy\index{positive unit strategy} for Horn clauses
 described in~\cite{Dershowitz:IJCAI-91} using appropriate selection
 functions.
 
@@ -604,19 +604,19 @@ conjecture, and then recursively apply this process again.
   axiom that shares such a symbol is considered relevant. Symbols in
   relevant axioms become relevant themselves. The process is then
   repeated for a selected number of iterations. The option
-  \texttt{--rel-pruning-level} determines how many iterations are
+  \texttt{--rel-pruning-level}\index{rel-pruning-level@\texttt{--rel-pruning-level}} determines how many iterations are
   performed.  Relevance pruning is complete in the non-equational case
   if allowed to reach a fixed point. It only provides a relatively
   coarse measure, however.
 \item More fine-grained control is offered by the SInE\index{SInE}
   method~\cite{HV:CADE-2011}. SInE does not consider \emph{all}
   symbols in already selected clauses and formulas to be relevant, but
-  defines a \emph{D-relation} that determines which symbols to
+  defines a \emph{D-relation}\index{D-relation} that determines which symbols to
   consider relevant. E implements a frequency-based D-relation: in
   every clause or formula, the least frequently occurring symbols are
   considered relevant.
 
-  SInE in E is controlled via the option \texttt{--sine}. It takes as
+  SInE in E is controlled via the option \texttt{--sine}\index{sine@\texttt{--sine}}. It takes as
   its argument either the name of a predefined SInE filter
   specification, or a newly defined strategy. The default is
   equivalent to \texttt{--sine=Auto} and will automatically determine
@@ -629,7 +629,7 @@ conjecture, and then recursively apply this process again.
 \begin{verbatim}
 <sine-filter> ::= GSinE(<g-measure>,
                         hypos|nohypos,
-                        <benvolvence>,
+                        <benevolence>,
                         <generosity>,
                         <rec-depth>,
                         <set-size>,
@@ -639,7 +639,7 @@ conjecture, and then recursively apply this process again.
   \begin{itemize}
   \item \texttt{<g-measure>} is the generality measure. Currently,
     \texttt{CountFormulas} and \texttt{CountTerms} are supported. The
-    first considers a symbol more general than another if it occurse
+    first considers a symbol more general than another if it occurs
     in more formulas. The second counts the number of subterms which
     contain the symbol as the top symbol.
   \item \texttt{hypos} or \texttt{nohypos} determines if clauses and
@@ -656,11 +656,11 @@ conjecture, and then recursively apply this process again.
     iterations of the selection algorithm.
   \item \texttt{<set-size>} gives an absolute upper bound for the
     number of clauses and formulas selected.
-  \item \texttt{set-fraction} gives a relative size (which fraction
-    of clauses/formulas) will be at most selected
+  \item \texttt{<set-fraction>} gives a relative upper bound (the
+    fraction of all clauses/formulas that will be selected at most).
   \item Finally, the optional last argument determines if clauses or
     formulas which do not contain any function- or predicate symbols
-    pass the filter. This is a rare occurence, so the effect is minor
+    pass the filter. This is a rare occurrence, so the effect is minor
     in either case.
   \end{itemize}
 \end{itemize}
@@ -679,19 +679,19 @@ algorithm has the following modifications:
   from exponential explosion. E will introduce a definition for a
   sub-formula, if it can determine that it will be duplicated more than
   a given number of times in the naive output. The limit can be set
-  with the option \texttt{--definitional-cnf}. E will reuse
+  with the option \texttt{--definitional-cnf}\index{definitional-cnf@\texttt{--definitional-cnf}}\index{clausification!definitions}. E will reuse
   definitions generated for one input formula for syntactically
-  identical formulae in other formulas with the same specification.
-\item E supports mini-scoping, but not the more advanced forms of
-  Skolemization.
+  identical formulae in other formulas of the same specification.
+\item E supports mini-scoping\index{miniscoping}, but not the more advanced forms of
+  Skolemization\index{Skolemization}.
 \end{itemize}
 
 It is possible to use E as a clausifier only. When given the
-\texttt{--cnf} option, E will just perform clausification and print
+\texttt{--cnf}\index{cnf@\texttt{--cnf}} option, E will just perform clausification and print
 the resulting clause set.
 
 
-\subsubsection{Equational Definition unfolding}\index{equational definition}
+\subsubsection{Equational Definition Unfolding}\index{equational definition}
 \label{sec:eqdef}
 
 Equational definitions are unit clauses of the form $f(X_1, \ldots,
@@ -704,16 +704,16 @@ be significant.
 
 E controls equational definition unfolding with the following options:
 
-\texttt{--eq-unfold-limit=<arg>} limits unfolding (and removing) of
+\texttt{--eq-unfold-limit=<arg>}\index{eq-unfold-limit@\texttt{--eq-unfold-limit}} limits unfolding (and removing) of
 equational definitions to those where the expanded definition is at
 most the given limit bigger (in terms of standard term weight) than
 the defined term.
 
-\texttt{--eq-unfold-maxclauses=<arg>} inhibits  unfolding of
+\texttt{--eq-unfold-maxclauses=<arg>}\index{eq-unfold-maxclauses@\texttt{--eq-unfold-maxclauses}} inhibits unfolding of
 equational definitions if the problem has more than the stated limit
 of clauses.
 
-\texttt{--no-eq-unfolding} disables equational definition unfolding
+\texttt{--no-eq-unfolding}\index{no-eq-unfolding@\texttt{--no-eq-unfolding}} disables equational definition unfolding
 completely.
 
 
@@ -721,18 +721,18 @@ completely.
 \subsubsection{Presaturation Interreduction}
 \label{sec:presat}
 
-If the option \texttt{--presat-simplify} is set, E will perform an
-inital interreduction\index{interreduction} of the clause set. It will
+If the option \texttt{--presat-simplify}\index{presat-simplify@\texttt{--presat-simplify}}\index{interreduction!presaturation} is set, E will perform an
+initial interreduction\index{interreduction} of the clause set. It will
 exhaustively apply simplifying inferences by running its main proof
 procedure while disabling generating inferences.
 
 Some problems can be solved purely by simplification, without the need
 for deducing new clauses via the expensive application of the
-generating inference rules, in particularly
+generating inference rules, in particular
 paramodulation/superposition. Moreover, exhaustive application of
 simplifying inferences can reduce redundancy in the specification and
 allows all input clauses to be evaluated under the same initial
-conditions. On the down side, a complete interreduction of the input
+conditions. On the downside, a complete interreduction of the input
 problem can take significant time, especially for large
 specifications.
 
@@ -786,7 +786,7 @@ specifications.
             if p is trivial\+\\
               \# Delete/ignore p\-\\
             else\+\\
-               T' := T' $\cup$ cheap\_simplify(p, P)\-\\
+               T' := T' $\cup$ \{p\}\-\\
             fi\-\\
           end\\
           U := U $\cup$ T' \-\\
@@ -803,12 +803,12 @@ specifications.
 Fig.~\ref{fig:procedure} shows a (slightly simplified) pseudocode
 sketch of the quite straightforward proof procedure of E. The set of
 all clauses is split into two sets, a set \texttt{P} of
-\emph{processed} clauses and a set \texttt{U} of \emph{unprocessed}
-clauses. Initially, all input clauses are in in \texttt{U}, and
+\emph{processed}\index{processed clauses} clauses and a set \texttt{U} of \emph{unprocessed}\index{unprocessed clauses}
+clauses. Initially, all input clauses are in \texttt{U}, and
 \texttt{P} is empty. In its normal mode of operation, at each
-iteration of the look the algorithm selects a new clause (sometimes
+iteration of the loop the algorithm selects a new clause (sometimes
 called the \emph{given clause}\index{given clause}) from \texttt{U},
-simplifies it w.r.t. to \texttt{P}, then uses it to back-simplify the
+simplifies it w.r.t.\ \texttt{P}, then uses it to back-simplify the
 clauses in \texttt{P} in turn. It then performs equality factoring,
 equality resolution and superposition between the selected clause and
 the set of processed clauses. The generated clauses are simplified and
@@ -820,8 +820,7 @@ ordering (described in section~\ref{sec:options:orderings}), the
 literal selection function, and the order in which the \texttt{select}
 operation selects the next \emph{given clause} to process.
 
-E implements two different classes of term orderings\index{term
-  ordering}, lexicographic term orderings and Knuth-Bendix
+E implements two different classes of term orderings\index{term ordering}, lexicographic term orderings and Knuth-Bendix
 orderings. A given ordering is determined by instantiating one of the
 classes with a variety of parameters (described in
 section~\ref{sec:options:orderings}).
@@ -831,7 +830,7 @@ to one of more than 50 predefined
 functions. Section~\ref{sec:options:strategies} describes this
 feature.
 
-Clause selection is determined by a heuristic evaluation function,
+Clause selection\index{clause selection} is determined by a heuristic evaluation function,
 which conceptually sets up a set of priority queues and a weighted
 round robin scheme that determines from which queue the next clause is
 to be picked. The order within each queue is determined by a priority
@@ -845,16 +844,15 @@ describes the user interface to this mechanism.
 \label{sec:cdcl}
 
 As of E 2.1, and with a more refined implementation in E 2.2, the
-prover supports efficient propositional reasoning\index{propositional
-  reasoning} by integrating
-PicoSAT\index{PicoSAT}~\cite{Biere:JSBC-2008}. The prover periodically
+prover supports efficient propositional reasoning\index{propositional reasoning} by integrating
+PicoSAT\index{PicoSAT}\index{SAT solver}~\cite{Biere:JSBC-2008}. The prover periodically
 grounds all clauses in the proof state and encodes the set of ground
 clauses for the propositional solver. If the propositional solver
 finds a proof for unsatisfiability of the ground problem, Herbrand's
-theorem allow us to lift this to the first-order level. In the
-implementation, the prover extract the unsatisfiable core of the
+theorem allows\index{Herbrand's theorem} us to lift this to the first-order level. In the
+implementation, the prover extracts the unsatisfiable core of the
 grounded clause set, retrieves the corresponding first-order clauses,
-and adds an suitable pseudo-inference to the first-order proof
+and adds a suitable pseudo-inference to the first-order proof
 objects. A more detailed description is available
 in~\cite{Schulz:Vampire-2018}.
 
@@ -871,24 +869,24 @@ important choice points in the proof search are the choice of
 loop, and the (optional) selection of inference
 literals\index{literal!selection}. In addition to these major choice
 points, there are a large number of additional selections of lesser,
-but not insigificant importance.
+but not insignificant importance.
 
 
 \section{Search Control Heuristics}
 \label{sec:options:heuristics}
 
-Search control heuristics define the order in which the prover
+Search control heuristics define\index{heuristic} the order in which the prover
 considers newly generated clauses. A heuristic is defined by a set of
-\emph{clause evaluation functions} and a selection scheme which defines
+\emph{clause evaluation functions}\index{clause evaluation} and a selection scheme which defines
 how many clauses are selected according to each evaluation function. A
-clause evaluation function consists of a \emph{priority function} and
-an instance of a generic \emph{weight function}.
+clause evaluation function consists of a \emph{priority function}\index{priority function} and
+an instance of a generic \emph{weight function}\index{weight function}.
 
 \subsubsection{Priority functions}
 
-Priority functions define a partition on the set of clauses.  A single
+Priority functions define\index{priority function} a partition on the set of clauses.  A single
 clause evaluation consists of a priority (which is the first selection
-criteria) and an evaluation. Priorities are usually \emph{not}
+criterion) and an evaluation. Priorities are usually \emph{not}
 suitable to encode heuristic control knowledge, but rather are used to
 express certain elements of a search strategy, or to restrict the
 effect of heuristic evaluation functions to certain classes of
@@ -918,8 +916,6 @@ functions is described by the following rule:
                ByNegLitDist ||
                ByGoalDifficulty ||
                SimulateSOS||
-               PreferHorn||
-               PreferNonHorn||
                PreferUnitAndNonEq||
                DeferNonUnitMaxEq||
                ByCreationDate||
@@ -942,13 +938,13 @@ The priority functions are interpreted as follows:
 \item[\texttt{PreferNew}:] Prefer new clauses, i.e. clauses that are
   processed for the first time.
 \item[\texttt{PreferGoals}:] Prefer goals (all negative clauses).
-\item[\texttt{PreferNonGoals}:] Prefer non goals, i.e. facts with at
+\item[\texttt{PreferNonGoals}:] Prefer non-goals, i.e.\ facts with at
   least one positive literal.
 \item[\texttt{PreferUnits}:] Prefer unit clauses (clauses with one
   literal).
 \item[\texttt{PreferNonUnits}:] Prefer non-unit clauses.
 \item[\texttt{PreferHorn}:] Prefer Horn clauses (clauses with no more
-  than one positive literals).
+  than one positive literal, including units).
 \item[\texttt{PreferNonHorn}:] Prefer non-Horn clauses.
 \item[\texttt{ConstPrio}:] Assign the same priority to all clauses.
 \item[\texttt{ByLiteralNumber}:] Give a priority according to the
@@ -968,7 +964,7 @@ The priority functions are interpreted as follows:
 \item[\texttt{ByGoalDifficulty}:] Prefer goals to non-goals. Select
   goals based on a simple estimate of their difficulty: First unit
   ground goals, then unit goals, then ground goals, then other goals.
-\item[\texttt{SimulateSOS}:] Use the priority system to simulate
+\item[\texttt{SimulateSOS}:]\index{SimulateSOS@\texttt{SimulateSOS}}\index{set of support} Use the priority system to simulate
   Set-Of-Support. This prefers all initial clauses and all
   Set-Of-Support clauses. Some non-SOS-clauses will be generated, but
   not selected for processing. This is neither well tested nor
@@ -976,23 +972,21 @@ The priority functions are interpreted as follows:
   among many heuristics. If you try a pure SOS strategy, you also
   should set \texttt{--restrict-literal-comparisons} and run the
   prover without literal selection enabled.
-\item[\texttt{PreferHorn}:] Prefer Horn clauses (note: includes units).
-\item[\texttt{PreferNonHorn}:] Prefer non-Horn clauses.
 \item[\texttt{PreferUnitAndNonEq}:] Prefer all unit clauses and all
   clauses without equational literal. This was an attempt to model
   some restricted calculi used e.g.~in Gandalf~\cite{Tammet:JAR-97},
   but did not quite work out.
 \item[\texttt{DeferNonUnitMaxEq}:] Prefer everything except for
   non-unit clauses with a maximal equational literal (``Don't
-  paramodulate if it is to expensive''). See above, same result.
+  paramodulate if it is too expensive''). See above, same result.
 \item[\texttt{ByCreationDate}:] Return the creation date of the clause
   as priority. This imposes a FIFO equivalence class on
   clauses. Clauses generated from the same given clause are grouped
   together (and can be ordered with any evaluation function among each
   other).
-\item[\texttt{PreferWatchlist}] Prefer clauses on the watchlist
+\item[\texttt{PreferWatchlist}:]\index{PreferWatchlist@\texttt{PreferWatchlist}} Prefer clauses on the watchlist
   (see~\ref{sec:options:watchlist}).
-\item[\texttt{DeferWatchlist}] Defer clauses on the watchlist (see
+\item[\texttt{DeferWatchlist}:]\index{DeferWatchlist@\texttt{DeferWatchlist}} Defer clauses on the watchlist (see
   above).
 \end{description}
 
@@ -1002,7 +996,7 @@ the prover incomplete for the general case.
 
 \subsubsection{Generic Weight Functions}
 
-Generic weight functions are templates for functions taking a clause
+Generic weight functions are templates\index{weight function} for functions taking a clause
 and returning a weight (i.e. an estimate of the usefulness) for it,
 where a lower weight means that the corresponding clause should be
 processed before a clause with a higher weight.  A generic weight
@@ -1010,8 +1004,8 @@ function is combined with a priority function and instantiated with a
 set of parameters to yield a clause evaluation function.
 
 You can specify an instantiated generic weight function as described
-in this rule\footnote{Note that there now are many additional generic
-  weight functions not yet documented.}:
+in this rule (the most common functions are shown, the others are
+described in Section~\ref{sec:options:moreweights}):
 
 \small
 \begin{verbatim}
@@ -1035,7 +1029,7 @@ in this rule\footnote{Note that there now are many additional generic
 \normalsize
 
 \medskip
-\noindent{}\texttt{Clauseweight(prio, fweight, vweight, pos\_mult)}:
+\noindent{}\index{Clauseweight@\texttt{Clauseweight}}\texttt{Clauseweight(prio, fweight, vweight, pos\_mult)}:
 This is the basic symbol counting heuristic. Variables are counted
 with weight \texttt{vweight}, function symbols with weight
 \texttt{fweight}. The weight of positive literals is multiplied by
@@ -1043,7 +1037,7 @@ with weight \texttt{vweight}, function symbols with weight
 
 \medskip
 \begin{sloppypar}
-\noindent{}\texttt{Refinedweight(prio, fweight, vweight,
+\noindent{}\index{Refinedweight@\texttt{Refinedweight}}\texttt{Refinedweight(prio, fweight, vweight,
     term\_pen, lit\_pen, pos\_mult)}:
 This weight function is very similar to the first one. It differs only
 in that it takes the effect of the term ordering into account. In
@@ -1054,7 +1048,7 @@ literals is multiplied by \texttt{lit\_pen}.
 
 \medskip
 \begin{sloppypar}
-\noindent{}\texttt{Orientweight(prio, fweight, vweight,
+\noindent{}\index{Orientweight@\texttt{Orientweight}}\texttt{Orientweight(prio, fweight, vweight,
     term\_pen, lit\_pen, pos\_mult)}: This weight function is a
 slight variation of \texttt{Refinedweight()}. In this case, the weight
 of \emph{both} terms of an unorientable literal is multiplied by a
@@ -1063,7 +1057,7 @@ penalty \texttt{term\_pen}.
 
 \medskip
 \begin{sloppypar}
-\noindent{}\texttt{Simweight(prio, equal\_weight,
+\noindent{}\index{Simweight@\texttt{Simweight}}\texttt{Simweight(prio, equal\_weight,
   vv\_clash, vt\_clash, tt\_clash)}: This weight function is intended
 to return a low weight for literals in which the two terms are very
 similar. It does not currently work very well even for unit clauses --
@@ -1072,28 +1066,28 @@ RTFS (in \texttt{<che\_simweight.c>}) to find out more.
 
 \medskip
 \begin{sloppypar}
-\noindent{}\texttt{FIFOWeight(prio)}:
+\noindent{}\index{FIFOWeight@\texttt{FIFOWeight}}\texttt{FIFOWeight(prio)}:
 This weight function assigns weights that increase in a strictly
-monotonic manner, i.e. it realizes a \emph{first-in/first-out}
+monotonic manner, i.e. it realizes a \emph{first-in/first-out}\index{FIFO}
 strategy if used all by itself. This is the most obviously fair
 strategy.
 \end{sloppypar}
 
 \medskip
 \begin{sloppypar}
-\noindent{}\texttt{LIFOWeight(prio)}:
+\noindent{}\index{LIFOWeight@\texttt{LIFOWeight}}\texttt{LIFOWeight(prio)}:
 This weight function assigns weights that decrease in a strictly
-monotonic manner, i.e. it realizes a \emph{last-in/first-out}
+monotonic manner, i.e. it realizes a \emph{last-in/first-out}\index{LIFO}
 strategy if used all by itself (which, of course, would be unfair and
 result in an extremely incomplete prover).
 \end{sloppypar}
 
 \medskip
 \begin{sloppypar}
-  \noindent{}\texttt{FunWeight(prio, fweight, vweight,
+  \noindent{}\index{FunWeight@\texttt{FunWeight}}\texttt{FunWeight(prio, fweight, vweight,
     term\_pen, lit\_pen, pos\_mult, fun:fweight \ldots)}:
   This evaluation function is a variant of \texttt{Refinedweight}. The
-  first 6 parameter are identical in meaning. The function takes an
+  first 6 parameters are identical in meaning. The function takes an
   arbitrary number of extra parameters of the form
   \texttt{fun:fweight}, where \texttt{fun} is any valid function
   symbol, and \texttt{fweight} is a non-negative integer. The extra
@@ -1105,10 +1099,10 @@ result in an extremely incomplete prover).
 
 \medskip
 \begin{sloppypar}
-  \noindent{}\texttt{SymOffsetWeight(prio, fweight, vweight,
+  \noindent{}\index{SymOffsetWeight@\texttt{SymOffsetWeight}}\texttt{SymOffsetWeight(prio, fweight, vweight,
     term\_pen, lit\_pen, pos\_mult, fun:fweight \ldots)}:
   This evaluation function is similar to \texttt{FunWeight}. The first
-  6 parameter are identical in meaning.  The extra arguments allow
+  6 parameters are identical in meaning.  The extra arguments allow
   both positive and negative values, and are used as once-off weight
   modifiers added to the weight of all clauses that contain the
   defined symbol.
@@ -1124,12 +1118,353 @@ result in an extremely incomplete prover).
 \end{sloppypar}
 
 
+\paragraph{Further generic weight functions}
+\label{sec:options:moreweights}
+\begingroup\raggedright
+
+All other generic weight functions follow the same pattern: the name,
+followed by a parenthesized list that starts with a priority function
+and continues with the parameters given below, separated by
+commas. Parameters that occur in several functions have the same
+meaning throughout:
+\begin{description}
+\item[\texttt{fweight}, \texttt{vweight}:] Weight of a function symbol
+  and of a variable occurrence, as for \texttt{Clauseweight()}. If a
+  function also has \texttt{cweight} and \texttt{pweight}, these
+  are the weights of constants and of predicate symbols, and
+  \texttt{fweight} only applies to non-constant function
+  symbols. Otherwise, \texttt{fweight} applies to all of them.
+\item[\texttt{max\_term}, \texttt{max\_lit}, \texttt{pos\_mult}:]
+  Multipliers for maximal terms, for maximal literals, and for
+  positive literals, as for \texttt{Refinedweight()}.
+\end{description}
+Weights are integers, the multipliers are floating point numbers. In
+builds with higher-order support (\texttt{--enable-ho}), most
+symbol-counting functions accept an additional optional last
+parameter \texttt{app\_var\_mult}, a multiplier for the weight of
+applied variables (default 1).
+
+\medskip
+\noindent\emph{Variants of the basic symbol-counting weights:}
+
+\begin{description}
+\item[\texttt{Refinedweight2}:]\index{Refinedweight2@\texttt{Refinedweight2}} Parameters: \texttt{prio, fweight,
+    vweight, max\_term, max\_lit, pos\_mult}.\\
+  As \texttt{Refinedweight()}, but literals
+  are weighted in E's internal encoding: a non-equational literal
+  $p(\ldots)$ is counted as the equation \eqn{p(\ldots)}{\top}, and
+  the equality symbol itself has no weight.
+\item[\texttt{PNRefinedweight}:]\index{PNRefinedweight@\texttt{PNRefinedweight}} Parameters: \texttt{prio, fweight,
+    vweight, nfweight, nvweight, max\_term, max\_lit, pos\_mult}.\\
+  As
+  \texttt{Refinedweight()}, but symbols and variables in negative
+  literals are counted with \texttt{nfweight} and \texttt{nvweight}.
+\item[\texttt{SymbolTypeweight}:]\index{SymbolTypeweight@\texttt{SymbolTypeweight}} Parameters: \texttt{prio, fweight,
+    vweight, cweight, pweight, max\_term, max\_lit, pos\_mult}.\\
+  As
+  \texttt{Refinedweight()}, but with separate weights for
+  non-constant function symbols, constants, and predicate symbols.
+\item[\texttt{NLweight}:]\index{NLweight@\texttt{NLweight}} Parameters: \texttt{prio, fweight, vlweight,
+    vweight, max\_term, max\_lit, pos\_mult}.\\
+  As \texttt{Refinedweight()}, but
+  distinguishes linear and non-linear variables: the first occurrence
+  of a variable in a term counts \texttt{vlweight}, each further
+  occurrence counts \texttt{vweight}. Note the order of the
+  parameters.
+\item[\texttt{ClauseLMaxWeight}:]\index{ClauseLMaxWeight@\texttt{ClauseLMaxWeight}} Parameters: \texttt{prio, fweight,
+    vweight, pos\_mult}.\\
+  Each literal is weighted with the weight of its heaviest term,
+  multiplied by \texttt{pos\_mult} for positive literals.
+\item[\texttt{ClauseCMaxWeight}:]\index{ClauseCMaxWeight@\texttt{ClauseCMaxWeight}} Parameters: \texttt{prio, fweight,
+    vweight, pos\_mult}.\\
+  Determines the weight $w$ of the heaviest term in the clause, and
+  returns $w$ times the number of literals (with $w$ multiplied by
+  \texttt{pos\_mult} for positive literals).
+\item[\texttt{OrientLMaxWeight}:]\index{OrientLMaxWeight@\texttt{OrientLMaxWeight}} Parameters: \texttt{prio, fweight,
+    vweight, unorient\_mult, max\_lit, pos\_mult}.\\
+  Each literal is weighted with the weight
+  of its heaviest term. This is multiplied by \texttt{pos\_mult} for
+  positive literals, by \texttt{max\_lit} for maximal literals, and
+  by \texttt{unorient\_mult} for literals that cannot be oriented by
+  the term ordering.
+\item[\texttt{Diversityweight}:]\index{Diversityweight@\texttt{Diversityweight}} Parameters: \texttt{prio, fweight,
+    vweight, max\_term, max\_lit, pos\_mult, f1, f2, v1, v2}.\\
+  The weight computed by
+  \texttt{Refinedweight()}, plus $f\cdot(\mathtt{f2}\cdot f +
+  \mathtt{f1}) + v\cdot(\mathtt{v2}\cdot v + \mathtt{v1})$, where $f$
+  is the number of different function symbols and $v$ the number of
+  different variables in the clause.
+\item[\texttt{Sigweight}:]\index{Sigweight@\texttt{Sigweight}} Parameters: \texttt{prio, fweight, vweight,
+    max\_term, max\_lit, pos\_mult, sig\_mult}.\\
+  The weight computed by
+  \texttt{Refinedweight()}, multiplied by $1+\mathtt{sig\_mult}\cdot
+  s/S$, where $s$ is the number of different symbols in the clause and
+  $S$ the number of symbols in the signature.
+\item[\texttt{Depthweight}:]\index{Depthweight@\texttt{Depthweight}} Parameters: \texttt{prio, fweight,
+    vweight, max\_term, max\_lit, pos\_mult, tw\_mult}.\\
+  Each term is evaluated as its depth plus
+  \texttt{tw\_mult} times its weight. The multipliers are applied as
+  for \texttt{Refinedweight()}.
+\item[\texttt{WLessDWeight}:]\index{WLessDWeight@\texttt{WLessDWeight}} Parameters: \texttt{prio, fweight,
+    vweight, max\_term, max\_lit, pos\_mult, depth\_mult}.\\
+  Each term is evaluated as its weight
+  minus \texttt{depth\_mult} times its depth. The multipliers are
+  applied as for \texttt{Refinedweight()}.
+\item[\texttt{Proofweight}:]\index{Proofweight@\texttt{Proofweight}} Parameters: \texttt{prio, fweight,
+    vweight, max\_term, max\_lit, pos\_mult, size\_mult,
+    depth\_mult}.\\
+  The weight computed by
+  \texttt{Refinedweight()}, multiplied by
+  $(1+\mathtt{depth\_mult}/(d+1))\cdot(1+\mathtt{size\_mult}/(s+1))$,
+  where $d$ is the derivation depth and $s$ the derivation size of the
+  clause (compare the priority functions \texttt{ByDerivationDepth}
+  and \texttt{ByDerivationSize}).
+\item[\texttt{TPTPTypeweight}:]\index{TPTPTypeweight@\texttt{TPTPTypeweight}} Parameters: \texttt{prio, fweight,
+    vweight, max\_term, max\_lit, pos\_mult, conj\_mult,
+    hyp\_mult}.\\
+  The weight
+  computed by \texttt{Refinedweight()}, multiplied by
+  \texttt{conj\_mult} for clauses of TPTP type \texttt{conjecture} and
+  by \texttt{hyp\_mult} for clauses of type \texttt{hypothesis}.
+\item[\texttt{ClauseWeightAge}:]\index{ClauseWeightAge@\texttt{ClauseWeightAge}} Parameters: \texttt{prio, fweight,
+    vweight, pos\_mult, w\_mult}.\\
+  The weight computed by \texttt{Clauseweight()},
+  multiplied by \texttt{w\_mult}, plus the creation date of the
+  clause. This combines symbol counting and FIFO in a single
+  evaluation.
+\item[\texttt{Defaultweight}:]\index{Defaultweight@\texttt{Defaultweight}} Parameters: \texttt{prio}.\\
+  The standard weight of the
+  clause (function symbols count 2, variables 1).
+\item[\texttt{Uniqweight}:]\index{Uniqweight@\texttt{Uniqweight}} Parameters: \texttt{prio}.\\
+  A weight designed to differ for
+  clauses of different shape, but to be invariant under renaming of
+  symbols. It is mostly of use for experiments.
+\item[\texttt{StaggeredWeight}:]\index{StaggeredWeight@\texttt{StaggeredWeight}} Parameters: \texttt{prio, factor}.\\
+  Divides the clauses
+  into classes by standard weight. The class size is \texttt{factor}
+  times the standard weight of the largest input clause. Within a
+  class, clauses are processed in FIFO order.
+\item[\texttt{RandomWeight}:]\index{RandomWeight@\texttt{RandomWeight}} Parameters: \texttt{prio, range,
+    fifo\_w, sc\_w [, seed1 [, seed2 [, seed3]]]}.\\
+  A random number between 0 and
+  \texttt{range}, plus \texttt{fifo\_w} times the creation number and
+  \texttt{sc\_w} times the standard weight of the clause. The optional
+  seeds initialize the random number generator.
+\end{description}
+
+\medskip
+\noindent\emph{DAG weights:} These functions count repeated
+occurrences of the same subterm (which E stores only once) with a
+separate weight \texttt{dup\_weight}.
+
+\begin{description}
+\item[\texttt{DAGweight}:]\index{DAGweight@\texttt{DAGweight}} Parameters: \texttt{prio, fweight, vweight,
+    pos\_mult, dup\_weight, pos\_dag, pos\_term\_reset,
+    pos\_lit\_reset, neg\_dag, neg\_term\_reset, neg\_lit\_reset,
+    pos\_neg\_reset}.\\
+  The last
+  seven parameters are flags (0 or 1). \texttt{pos\_dag} and
+  \texttt{neg\_dag} select whether DAG weights are used for positive
+  and negative literals (otherwise, symbols are counted as for
+  \texttt{Clauseweight()}). The reset flags determine the scope in
+  which subterms count as repeated: if
+  \texttt{pos\_lit\_reset}/\texttt{neg\_lit\_reset} is set, each
+  literal is considered separately. If
+  \texttt{pos\_term\_reset}/\texttt{neg\_term\_reset} is set, the two
+  sides of a literal are considered separately. If
+  \texttt{pos\_neg\_reset} is set, subterms of positive literals are
+  not considered repeated in negative literals.
+\item[\texttt{RDAGweight}:]\index{RDAGweight@\texttt{RDAGweight}} Parameters: \texttt{prio, fweight,
+    vweight, dup\_weight, uniqmax\_mult, max\_term, max\_lit,
+    pos\_mult}.\\
+  DAG weight per
+  literal, with maximal terms multiplied by \texttt{max\_term}. The
+  larger side of an oriented literal is in addition multiplied by
+  \texttt{uniqmax\_mult}. The parameter \texttt{max\_lit} is
+  currently ignored.
+\item[\texttt{RDAGweight2}:]\index{RDAGweight2@\texttt{RDAGweight2}} Parameters: \texttt{prio, fweight,
+    vweight, dup\_weight, heavy\_mult, pos\_mult}.\\
+  A variant inspired by the prover
+  Twee: both sides of a literal are evaluated as separate DAGs, and
+  the heavier one is multiplied by \texttt{heavy\_mult}. The term
+  ordering is not considered.
+\item[\texttt{RDAGweight3}:]\index{RDAGweight3@\texttt{RDAGweight3}} Parameters: \texttt{prio, fweight,
+    vweight, nfweight, nvweight, dup\_weight, heavy\_mult, pos\_mult,
+    pos\_eq\_mult, neg\_eq\_mult}.\\
+  As \texttt{RDAGweight2()} for positive
+  literals. Negative literals are evaluated as a single DAG with
+  \texttt{nfweight} and \texttt{nvweight}, without
+  \texttt{heavy\_mult}. Equational literals are in addition multiplied
+  by \texttt{pos\_eq\_mult} or \texttt{neg\_eq\_mult}.
+\end{description}
+
+\medskip
+\noindent\emph{Conjecture-oriented symbol weights:} These functions
+give different weights to symbols depending on their relation to the
+conjecture, i.e.\ the clauses of type
+\texttt{negated\_conjecture}. They are the most frequently used
+weight functions in E's automatic modes.
+
+\begin{description}
+\item[\texttt{ConjectureGeneralSymbolWeight}:]\index{ConjectureGeneralSymbolWeight@\texttt{ConjectureGeneralSymbolWeight}} Parameters:
+    \texttt{prio, fweight, cweight, pweight, conj\_fweight,
+    conj\_cweight, conj\_pweight, vweight, max\_term, max\_lit,
+    pos\_mult}.\\
+  As \texttt{SymbolTypeweight()},
+  but symbols that occur in the conjecture are counted with
+  \texttt{conj\_fweight}, \texttt{conj\_cweight}, and
+  \texttt{conj\_pweight}.
+\item[\texttt{ConjectureSymbolWeight}:]\index{ConjectureSymbolWeight@\texttt{ConjectureSymbolWeight}} Parameters: \texttt{prio,
+    fweight, pweight, conj\_fweight, conj\_pweight, vweight,
+    max\_term, max\_lit, pos\_mult}.\\
+  As \texttt{ConjectureGeneralSymbolWeight()}, but
+  constants are treated as function symbols.
+\item[\texttt{ConjectureRelativeSymbolWeight}:]\index{ConjectureRelativeSymbolWeight@\texttt{ConjectureRelativeSymbolWeight}} Parameters:
+    \texttt{prio, conj\_mult, fweight, cweight, pweight, vweight,
+    max\_term, max\_lit, pos\_mult}.\\
+  As
+  \texttt{ConjectureGeneralSymbolWeight()}, but the weights of
+  conjecture symbols are given relative to the others, as
+  \texttt{conj\_mult} times \texttt{fweight}, \texttt{cweight}, or
+  \texttt{pweight}. The results are rounded down to integers.
+\item[\texttt{ConjectureRelativeTypeSymbolWeight}:]\index{ConjectureRelativeTypeSymbolWeight@\texttt{ConjectureRelativeTypeSymbolWeight}} Parameters as
+  for \texttt{ConjectureRelativeSymbolWeight()}. A symbol is treated
+  as a conjecture symbol if its type occurs in the conjecture.
+\item[\texttt{ConjectureTypeBasedWeight}:]\index{ConjectureTypeBasedWeight@\texttt{ConjectureTypeBasedWeight}} Parameters: \texttt{prio,
+    vweight, max\_term, max\_lit, pos\_mult}.\\
+  Symbol weights are computed from the
+  conjecture: the more often a symbol, and symbols of its type, occur
+  in the conjecture, the lower its weight. Symbols of types that do
+  not occur in the conjecture get a high weight.
+\item[\texttt{RelevanceLevelWeight}:]\index{RelevanceLevelWeight@\texttt{RelevanceLevelWeight}} Parameters: \texttt{prio, c0,
+    c1, c2, penalty, fweight, cweight, pweight, vweight, max\_term,
+    max\_lit, pos\_mult}.\\
+  Symbol weights depend on the relevance level $l$ of the symbol:
+  symbols in the conjecture have level 1, and symbols that occur in a
+  clause or formula together with a symbol of level $l$ (and do not
+  already have a level) have level $l+1$. Symbols that are not reached
+  get level $L+\mathtt{penalty}$, where $L$ is the highest level. The
+  weight of a symbol is its base weight (\texttt{fweight},
+  \texttt{cweight}, or \texttt{pweight}) times $\mathtt{c0} +
+  \mathtt{c1}\cdot l + \mathtt{c2}\cdot l^2$.
+\item[\texttt{RelevanceLevelWeight2}:]\index{RelevanceLevelWeight2@\texttt{RelevanceLevelWeight2}} As
+  \texttt{RelevanceLevelWeight()}, but interpreted symbols (like
+  \texttt{\$true}) always have relevance level 1.
+\item[\texttt{GDWeight}:]\index{GDWeight@\texttt{GDWeight}} Parameters: \texttt{prio, fweight, vweight,
+    pos\_mult, goal\_mult, goal\_const}.\\
+  As \texttt{Clauseweight()}, but ground subterms
+  that occur in the conjecture are evaluated as $\mathtt{goal\_const}
+  + \mathtt{goal\_mult}\cdot w$, where $w$ is their normal weight. With
+  \texttt{goal\_mult} 0 and \texttt{goal\_const} equal to
+  \texttt{fweight}, this treats such terms like a constant, as the
+  prover Twee does.
+\item[\texttt{ConjectureRelativeGDWeight}:]\index{ConjectureRelativeGDWeight@\texttt{ConjectureRelativeGDWeight}} Parameters:
+    \texttt{prio, conj\_mult, fweight, cweight, pweight, vweight,
+    max\_term, max\_lit, pos\_mult, goal\_mult, goal\_const,
+    corrected\_eq}.\\
+  As \texttt{ConjectureRelativeSymbolWeight()}, but with the goal
+  term rule of \texttt{GDWeight()}: ground subterms that occur in the
+  conjecture are evaluated as $\mathtt{goal\_const} +
+  \mathtt{goal\_mult}\cdot w$, where $w$ is their normal weight. The
+  weights are not rounded. If \texttt{corrected\_eq} is
+  \texttt{false}, literals are counted as in
+  \texttt{ConjectureRelativeSymbolWeight()}: the equality predicate
+  is not counted, and the \texttt{\$true} of a non-equational literal
+  is counted with its symbol weight. If it is \texttt{true}, they are
+  counted as in \texttt{Clauseweight()}: the equality predicate
+  counts \texttt{fweight}, and \texttt{\$true} is not counted. This
+  makes several other functions special cases (for first-order
+  problems): with \texttt{goal\_mult} 1, \texttt{goal\_const} 0 and
+  \texttt{corrected\_eq} \texttt{false}, it is
+  \texttt{ConjectureRelativeSymbolWeight()} (if the conjecture symbol
+  weights are integers there). With \texttt{conj\_mult} 1, equal
+  \texttt{fweight}, \texttt{cweight} and \texttt{pweight}, and
+  \texttt{corrected\_eq} \texttt{true}, it is \texttt{GDWeight()} if
+  both max multipliers are 1, and \texttt{Refinedweight()} if
+  \texttt{goal\_mult} is 1 and \texttt{goal\_const} 0.
+\end{description}
+
+\medskip
+\noindent\emph{Conjecture similarity weights:} These functions
+implement the clause selection strategies
+of~\cite{JU:CICM-2016}. They evaluate each term by its similarity to a
+set of \emph{related terms} derived from the conjecture. They share
+the following parameters:
+\begin{description}
+\item[\texttt{var\_norm}:] Normalization of variables before terms
+  are compared: 0 identifies all variables, 1 renames them in a
+  canonical way.
+\item[\texttt{rel\_terms}:] The set of related terms: 0 for the
+  conjecture terms, 1 for the conjecture terms and their subterms, 2
+  for these and their top-level generalizations $f(X_1,\ldots,X_n)$,
+  3 for these and all generalizations of the subterms.
+\item[\texttt{ext\_style}:] How term evaluations are combined: 0
+  evaluates the top-level terms of each literal, 1 evaluates all
+  subterms and adds the results, and 2 takes the maximum over all
+  subterms. The multipliers \texttt{max\_term}, \texttt{max\_lit}, and
+  \texttt{pos\_mult} are then applied as for
+  \texttt{Refinedweight()}.
+\end{description}
+
+\begin{description}
+\item[\texttt{ConjectureRelativeTermWeight}:]\index{ConjectureRelativeTermWeight@\texttt{ConjectureRelativeTermWeight}} Parameters:
+    \texttt{prio, var\_norm, rel\_terms, conj\_mult, fweight, cweight,
+    pweight, vweight, ext\_style, max\_term, max\_lit, pos\_mult}.\\
+  Each term is evaluated with the
+  weight of its top symbol, where related terms get the weight
+  multiplied by \texttt{conj\_mult}.
+\item[\texttt{ConjectureTermPrefixWeight}:]\index{ConjectureTermPrefixWeight@\texttt{ConjectureTermPrefixWeight}} Parameters: \texttt{prio,
+    var\_norm, rel\_terms, match, miss, ext\_style, max\_term,
+    max\_lit, pos\_mult}.\\
+  Each
+  term is evaluated by the longest prefix (in pre-order) it shares
+  with a related term: \texttt{match} for each symbol of this prefix,
+  \texttt{miss} for each remaining symbol.
+\item[\texttt{ConjectureLevDistanceWeight}:]\index{ConjectureLevDistanceWeight@\texttt{ConjectureLevDistanceWeight}} Parameters: \texttt{prio,
+    var\_norm, rel\_terms, ins, del, ch, ext\_style, max\_term,
+    max\_lit, pos\_mult}.\\
+  Each
+  term is evaluated by the smallest Levenshtein distance between its
+  pre-order symbol sequence and that of a related term, with the
+  given costs for insertion, deletion, and change.
+\item[\texttt{ConjectureTreeDistanceWeight}:]\index{ConjectureTreeDistanceWeight@\texttt{ConjectureTreeDistanceWeight}} Parameters as for
+  \texttt{ConjectureLevDistanceWeight()}, but uses the tree edit
+  distance between the terms.
+\item[\texttt{ConjectureStrucDistanceWeight}:]\index{ConjectureStrucDistanceWeight@\texttt{ConjectureStrucDistanceWeight}} Parameters:
+    \texttt{prio, var\_norm, rel\_terms, var\_mis, sym\_mis, inst,
+    gen, ext\_style, max\_term, max\_lit, pos\_mult}.\\
+  Each term is evaluated by the smallest
+  structural distance to a related term. Replacing a variable by a
+  term $t$ costs \texttt{inst} times the size of $t$, generalizing a
+  term $t$ to a variable costs \texttt{gen} times the size of $t$,
+  and two different variables have distance \texttt{var\_mis} (at
+  most \texttt{inst}${}+{}$\texttt{gen}). If the top symbols differ,
+  the distance of the arguments is multiplied by \texttt{sym\_mis}.
+\item[\texttt{ConjectureTermTfIdfWeight}:]\index{ConjectureTermTfIdfWeight@\texttt{ConjectureTermTfIdfWeight}} Parameters: \texttt{prio,
+    var\_norm, rel\_terms, update, tf\_mult, ext\_style, max\_term,
+    max\_lit, pos\_mult}.\\
+  Each term is evaluated as $1/(1+\mathit{tf}\cdot\mathit{idf})$. The
+  term frequency $\mathit{tf}$ is the number of occurrences of the
+  term in the related terms, the inverse document frequency
+  $\mathit{idf}$ is derived from the number of axioms that contain
+  the term. With \texttt{tf\_mult} 0, $\mathit{tf}$ is ignored. If
+  \texttt{update} is 1, every
+  evaluated clause is added to the documents as well.
+\end{description}
+
+\medskip
+\noindent\emph{Learning:} \texttt{TSMWeight()} and
+\texttt{TSMRWeight()} use knowledge from previous proof searches. They
+are described in Section~\ref{sec:options:learning}.
+\par\endgroup
+
+
 \subsubsection{Clause Evaluation Functions}
 \index{clause evaluation}
 
 A clause evaluation function is constructed by instantiating a generic
 weight function. It can either be specified directly, or specified and
-immediately given a name for later reference :
+immediately given a name for later reference:
 
  \begin{verbatim}
 <eval-fun>          ::= <ident>         ||
@@ -1142,10 +1477,10 @@ immediately given a name for later reference :
 Of course a single identifier is only a valid evaluation function if
 it has been previously defined in a \texttt{<eval-fun-def>}. It is
 possible to define the value of an identifier more than once, in which
-case later definitions take precedence to former ones.
+case later definitions take precedence over earlier ones.
 
-Clause evaluation functions can be be defined on the command line with
-the \texttt{-D} (\texttt{--define-weight-function}) option, followed
+Clause evaluation functions can be defined on the command line with
+the \texttt{-D} (\texttt{--define-weight-function})\index{define-weight-function@\texttt{--define-weight-function}} option, followed
 by a \texttt{<eval-fun-def-list>}.
 
 \begin{example}
@@ -1153,23 +1488,23 @@ by a \texttt{<eval-fun-def-list>}.
     eprover -D"ex1=Clauseweight(ConstPrio,2,1,1) \
                ex2=FIFOWeight(PreferGoals)" ...
 \end{verbatim}
-  sets up the prover to know about two evaluation function
+  sets up the prover to know about two evaluation functions
   \texttt{ex1} and \texttt{ex2} (which supposedly will be used later on
   the command line to define one or more heuristics). The double
   quotes are necessary because the brackets and the commas are
-  special characters for most shells
+  special characters for most shells.
 \end{example}
 
 There are a variety of clause evaluation functions predefined in
 the variable \texttt{DefaultWeightFunctions}, which can be found in
 \texttt{che\_proofcontrol.c}. See also
-sections~\ref{sec:options:watchlist} and ~\ref{sec:options:learning},
+sections~\ref{sec:options:watchlist} and~\ref{sec:options:learning},
 which cover some of the more complex weight functions of E.
 
 
 \subsubsection{Heuristics}
 
-A heuristic defines how many selections are to be made according to
+A heuristic defines how many\index{heuristic} selections are to be made according to
 one of several clause evaluation functions. Syntactically,
 
 \begin{verbatim}
@@ -1187,11 +1522,11 @@ such named heuristics are predefined by the prover). A
 \texttt{<heuristic-def>} which degenerates to a simple heuristic
 defines a heuristic with name \texttt{Default} (which the prover will
 automatically choose if no other heuristic is selected with
-\texttt{-x} (\texttt{--expert-heuristic}). E allows both the
+\texttt{-x} (\texttt{--expert-heuristic})\index{expert-heuristic@\texttt{--expert-heuristic}}). E allows both the
 multiplication operator (\texttt{*}) and a simple full stop to specify
 the weight given to a single evaluation function.\footnote{\texttt{*}
   is the original syntax, but is hard to escape in some shells,
-  especially if parameter are handed through several shell scripts.}
+  especially if parameters are handed through several shell scripts.}
 
 \begin{example}
   To continue the above example,
@@ -1214,9 +1549,9 @@ the weight given to a single evaluation function.\footnote{\texttt{*}
 \index{term ordering}
 
 E currently supports two families of orderings: The
-\emph{Knuth-Bendix-Ordering} (KBO), which is used by default, and the
-\emph{Lexicographical Path Ordering} (LPO). The KBO is weight-based
-and uses a precedence on function symbols to break ties. Consequently,
+\emph{Knuth-Bendix-Ordering} (KBO)\index{Knuth-Bendix ordering}\index{KBO|see{Knuth-Bendix ordering}}, which is used by default, and the
+\emph{Lexicographic Path Ordering} (LPO)\index{lexicographic path ordering}\index{LPO|see{lexicographic path ordering}}. The KBO is weight-based
+and uses a precedence\index{precedence} on function symbols to break ties. Consequently,
 to specify a concrete KBO, we need a weight function that assigns a
 weight to all function symbols, and a precedence on those symbols.
 
@@ -1235,27 +1570,29 @@ The simplest way to get a reasonable term ordering is to specify
 \noindent
 Options controlling the choice of term ordering:\\[1ex]
 \begin{supertabular}{lp{9.5cm}}
-  \multicolumn{2}{l}{\texttt{-term-ordering=<arg>}}\\
+  \multicolumn{2}{l}{\texttt{--term-ordering=<arg>}\index{term-ordering@\texttt{--term-ordering}}}\\
   \texttt{-t<arg>} & Select a term ordering class (or automatic
-  selection). Supported arguments are at least \texttt{LPO},
-  \texttt{LPO4} (for a much faster new implementation of LPO),
-  \texttt{KBO}, and \texttt{Auto}. If \texttt{Auto} is selected, all
-  aspects of the term ordering are fixed, and additional
-  options about the ordering will be (or at least should be) silently ignored.\\[1ex]
+                     selection). Supported arguments are at least \texttt{LPO},
+                     \texttt{LPO4} (for a much faster new implementation of LPO),
+                     \texttt{KBO}, \texttt{KBO6} (for a different and usually faster
+                     implementation) and \texttt{Auto}. If \texttt{Auto} is selected, all
+                     aspects of the term ordering are fixed, and additional
+                     options about the ordering will be (or at least
+                     should be) silently ignored.\\[1ex]
 
-  \multicolumn{2}{l}{\texttt{\texttt{--order-precedence-generation=<arg>}}}\\
+  \multicolumn{2}{l}{\texttt{\texttt{--order-precedence-generation=<arg>}}\index{order-precedence-generation@\texttt{--order-precedence-generation}}}\\
   \texttt{-G <arg>} & Select a precedence generation scheme (see
   below).\\[1ex]
 
-  \multicolumn{2}{l}{\texttt{\texttt{--order-weight-generation=<arg>}}}\\
+  \multicolumn{2}{l}{\texttt{\texttt{--order-weight-generation=<arg>}}\index{order-weight-generation@\texttt{--order-weight-generation}}}\\
   \texttt{-w <arg>} & Select a symbol weight function (see
   below).\\[1ex]
 
-  \multicolumn{2}{l}{\texttt{\texttt{--order-constant-weight=<arg>}}}\\
+  \multicolumn{2}{l}{\texttt{\texttt{--order-constant-weight=<arg>}}\index{order-constant-weight@\texttt{--order-constant-weight}}}\\
   \texttt{\texttt{-c <arg>}} & Modify any symbol weight function by
   assigning a special weight to constant function symbols.\\[1ex]
 
-  \multicolumn{2}{l}{\texttt{--precedence[=<arg>]}}\\
+  \multicolumn{2}{l}{\texttt{--precedence[=<arg>]}\index{precedence@\texttt{--precedence}}}\\
   & Describe a (partial) precedence for the term ordering. The argument
    is a comma-separated list of precedence chains, where a precedence
    chain is a list of function symbols (which all have to appear in
@@ -1271,13 +1608,13 @@ Options controlling the choice of term ordering:\\[1ex]
   totally ordered set (small integers) which can be compared using
   standard machine instructions. The used data structure is linear in
   the number $n$ of function symbols. However, if \texttt{--precedence}
-  is used, the prover allocates (and completes) a $n\times n$ lookup
+  is used, the prover allocates (and completes) an $n\times n$ lookup
   table to efficiently represent an arbitrary partial ordering. If $n$
-  is very big, this matrix takes up significant  space, and takes a
+  is very big, this matrix takes up significant space, and takes a
   long time to compute in the first place. This is unlikely to be a
   problem unless there are at least hundreds of symbols.\\[1ex]
 
-  \multicolumn{2}{l}{\texttt{--order-weights=<arg>}}\\
+  \multicolumn{2}{l}{\texttt{--order-weights=<arg>}\index{order-weights@\texttt{--order-weights}}\index{symbol weight}}\\
   & Give explicit weights to function symbols. The argument syntax is
   a comma-separated list of items of the form \texttt{f:w}, where
   \texttt{f} is a symbol from the specification, and \texttt{w} is a
@@ -1290,7 +1627,7 @@ Options controlling the choice of term ordering:\\[1ex]
   generation scheme in addition to the user-defined options. You may
   want to use \texttt{-wconstant} for predictable behaviour.\\[1ex]
 
-  \multicolumn{2}{l}{\texttt{--lpo-recursion-limit[=<arg>]}}\\
+  \multicolumn{2}{l}{\texttt{--lpo-recursion-limit[=<arg>]}\index{lpo-recursion-limit@\texttt{--lpo-recursion-limit}}}\\
   & Limits the recursion depth of LPO comparison. This is useful in rare
   cases where very large term comparisons can lead to stack overflow
   issues. It does not change completeness, but may lead to unnecessary
@@ -1303,7 +1640,7 @@ Options controlling the choice of term ordering:\\[1ex]
 
 \subsection{Precedence Generation Schemes}
 
-Precedence generation schemes are based on syntactic features of the
+Precedence generation schemes are based\index{precedence!generation} on syntactic features of the
 symbol and the input clause set, like symbol arity or number of
 occurrences in the formula. At least the following options are
 supported as argument to \texttt{--order-precedence-generation}:
@@ -1322,7 +1659,7 @@ supported as argument to \texttt{--order-precedence-generation}:
   arity are smaller).
 \item[\texttt{const\_max}:] Sort symbols by arity (symbols with higher
   arity are larger), but make constants the largest symbols. This is allegedly
-  used by SPASS~\cite{Weidenbach:SPASS-2001} in some configurations.
+  used in some configurations by SPASS~\cite{Weidenbach:SPASS-2001}.
 \item[\texttt{const\_min}:] Sort symbols by arity (symbols with higher
   arity are smaller), but make constants the smallest symbols.
   Provided for reasons of symmetry.
@@ -1340,7 +1677,7 @@ supported as argument to \texttt{--order-precedence-generation}:
 
 \subsection{Weight Generation Schemes}
 
-Weight generation schemes are based on syntactic features of the
+Weight generation schemes are based\index{symbol weight!generation} on syntactic features of the
 symbol and the input clause set, or on the predefined
 \emph{precedence}. The following options are available for
 \texttt{--order-weight-generation}.
@@ -1376,17 +1713,17 @@ symbol and the input clause set, or on the predefined
   the precedence increased by one).
 \item[\texttt{invprecedence}:] Let $<$ be the (pre-determined)
   precedence on function symbols $F$ in the problem. Then the weight
-  of $f$ is given by $|{g|f<g}|+1$ (the number of symbols larger than
+  of $f$ is given by $|\{g|f<g\}|+1$ (the number of symbols larger than
   $f$ in the precedence increased by one).
 \item[\texttt{freqcount}:] Make the weight of a symbol the number of
   occurrences of that symbol in the (potentially preprocessed) input
   problem.
 \item[\texttt{invfreqcount}:]  Let $m$ be the number of occurrences of
   the most frequent symbol in the input problem. The weight of $f$ is
-  $m$ minus he number of occurrences of $f$ in the input problem.
+  $m$ minus the number of occurrences of $f$ in the input problem.
 \item[\texttt{freqrank}:] Sort all function symbols by frequency of
   occurrence (which induces a total quasi-ordering). The weight of a
-  symbol is the rank of it's equivalence class, with less frequent
+  symbol is the rank of its equivalence class, with less frequent
   symbols getting lower weights.
 \item[\texttt{invfreqrank}:] Sort all function symbols by frequency of
   occurrence (which induces a total quasi-ordering). The weight of a
@@ -1398,9 +1735,9 @@ symbol and the input clause set, or on the predefined
   the square of the rank.
 \item[\texttt{invmodfreqrank}:] Sort all function symbols by frequency of
   occurrence (which induces a total quasi-ordering). The weight of an
-   equivalence class is the sum of the cardinality of all smaller
+  equivalence class is the sum of the cardinality of all smaller
   classes (+1). The weight of a symbol is the weight of its
-  equivalence classes. Less frequent symbols get higher weights.
+  equivalence class. Less frequent symbols get higher weights.
 \item[\texttt{invmodfreqrankmax0}:] As \texttt{invmodfreqrank}, except
   that the first maximal symbol is given weight 0.
 \item[\texttt{constant}:] Give the same arbitrary positive weight to
@@ -1415,18 +1752,18 @@ multisets of terms, as described in~\cite{BG94}. However, E also
 supports other ways to identify maximal literals, both weaker and
 potentially stronger.
 
-The option \texttt{--restrict-literal-comparisons} makes all literals
+The option \texttt{--restrict-literal-comparisons}\index{restrict-literal-comparisons@\texttt{--restrict-literal-comparisons}} makes all literals
 incomparable, i.e.\ all literals are potential inference literals
-(unless literal selection is activated -
-see~\ref{sec:options:strategies}. This will e.g.\ make the
-set-of-support strategy complete for the non-equational case. It may
+(unless literal selection is activated --
+see~\ref{sec:options:strategies}). This will e.g.\ make the
+set-of-support strategy\index{set of support} complete for the non-equational case. It may
 also make some proofs easier to find. On average, however, this can be
 expected to decrease performance.
 
-The option \texttt{--literal-comparison=<arg>} allow the user to
+The option \texttt{--literal-comparison=<arg>}\index{literal-comparison@\texttt{--literal-comparison}} allows the user to
 select alternative literal comparison schemes. In particular, literals
 will be first compared by predicate symbol, and only then by full
-terms. This is a poor man's version of transfinite
+terms. This is a poor man's version of transfinite\index{transfinite KBO}
 KBO~\cite{LW:LPAR-2007,KMV:CADE-2011}, applied to literals only, but
 also extended to LPO. The argument can currently be:
 
@@ -1458,7 +1795,7 @@ performed on these literals. E supports this feature and implements it
 via manipulations of the literal ordering. Additionally, E implements
 strategies that allow inferences into maximal positive literals and
 selected negative literals. A selection strategy is selected with the
-option \texttt{--literal-selection-strategy}.  Currently, at least the
+option \texttt{--literal-selection-strategy}\index{literal-selection-strategy@\texttt{--literal-selection-strategy}}.  Currently, at least the
 following strategies are implemented:
 
 \begin{description}
@@ -1470,7 +1807,7 @@ following strategies are implemented:
   tautologies or redundant clauses.
 \item[\texttt{SelectNegativeLiterals}:] Select all negative literals. For Horn
   clauses, this implements the maximal literal positive unit
-  strategy~\cite{Dershowitz:IJCAI-91} previously realized separately in
+  strategy~\cite{Dershowitz:IJCAI-91}\index{positive unit strategy} previously realized separately in
   E.
 \item[\texttt{SelectPureVarNegLiterals}:] Select the first negative literal of
   the form \eqn{X}{Y}.
@@ -1491,7 +1828,7 @@ Each of the strategies that do actually select negative literals has a
 corresponding counterpart starting with \texttt{P} that additionally
 allows paramodulation into maximal positive literals\footnote{Except
   for \texttt{SelectOptimalLit}, where the resulting strategy,
-  \texttt{PSelectOptimalLit} will allow paramodulation into positive
+  \texttt{PSelectOptimalLit}, will allow paramodulation into positive
   literals only if no ground literal has been selected.}.
 
 
@@ -1500,11 +1837,11 @@ allows paramodulation into maximal positive literals\footnote{Except
   strategy. Try e.g.
 \begin{verbatim}
 eprover --literal-selection-strategy=NoSelection \
-          GRP001-1+rm_eq_rstfp.lop
+          PUZ031-1+rm_eq_rstfp.lop
 eprover --literal-selection-strategy=SelectLargestNegLit \
-          GRP001-1+rm_eq_rstfp.lop
+          PUZ031-1+rm_eq_rstfp.lop
 \end{verbatim}
-  You will find the file \texttt{GRP001-1+rm\_eq\_rstfp.lop} in the
+  You will find the file \texttt{PUZ031-1+rm\_eq\_rstfp.lop} in the
   \texttt{E/PROVER} directory.
 \end{example}
 
@@ -1516,37 +1853,37 @@ information about the set of implemented functions, run
 somewhat described in \texttt{E/HEURISTICS/che\_litselection.h}.
 
 
-\section{Controling Propositional Reasoning}
+\section{Controlling Propositional Reasoning}
 \label{sec:cdclopt}
 
-E now integrates the CDCL SAT solver \index{PicoSAT} (see
-section~\ref{sec:cdcl}.  Support for SAT checking is, so far, only
+E now integrates the CDCL SAT solver PicoSAT\index{PicoSAT} (see
+section~\ref{sec:cdcl}).  Support for SAT checking is, so far, only
 marginally integrated into the automatic mode, but can be controlled
 by the user via the following command line options.
 
 \begin{tabular}{lp{0.8\linewidth}}
-  \multicolumn{2}{l}{\texttt{--satcheck-proc-interval[=<arg>]}} \\
+  \multicolumn{2}{l}{\texttt{--satcheck-proc-interval[=<arg>]}\index{SAT checking}\index{satcheck-proc-interval@\texttt{--satcheck-proc-interval}}} \\
   & Enable periodic SAT checking at the given interval of main loop
     non-trivial processed clauses.\\
-  \multicolumn{2}{l}{\texttt{--satcheck-gen-interval[=<arg>]}} \\
+  \multicolumn{2}{l}{\texttt{--satcheck-gen-interval[=<arg>]}\index{satcheck-gen-interval@\texttt{--satcheck-gen-interval}}} \\
   & Enable periodic SAT checking whenever the total proof state size
     increases by the given limit. \\
-  \multicolumn{2}{l}{\texttt{--satcheck-ttinsert-interval[=<arg>]}}\\
-  & Enable periodic SAT checking whenever the number of term tops insertions
+  \multicolumn{2}{l}{\texttt{--satcheck-ttinsert-interval[=<arg>]}\index{satcheck-ttinsert-interval@\texttt{--satcheck-ttinsert-interval}}}\\
+  & Enable periodic SAT checking whenever the number of term top insertions
     matches the given limit (which grows exponentially).\\
-  \multicolumn{2}{l}{\texttt{--satcheck[=<arg>]}}\\
+  \multicolumn{2}{l}{\texttt{--satcheck[=<arg>]}\index{satcheck@\texttt{--satcheck}}}\\
   & Set the grounding strategy for periodic SAT checking. Note that to enable
     SAT checking, it is also necessary to set the interval with one of the
-    previous two options. \\
-  \multicolumn{2}{l}{\texttt{--satcheck-decision-limit[=<arg>]}}\\
+    previous three options. \\
+  \multicolumn{2}{l}{\texttt{--satcheck-decision-limit[=<arg>]}\index{satcheck-decision-limit@\texttt{--satcheck-decision-limit}}}\\
   & Set the number of decisions allowed for each run of the SAT solver. If
     the option is not given, the built-in value is 10000. Use -1 to allow
-    unlimited decision. \\
-  \multicolumn{2}{l}{\texttt{--satcheck-normalize-const}}\\
+    unlimited decisions. \\
+  \multicolumn{2}{l}{\texttt{--satcheck-normalize-const}\index{satcheck-normalize-const@\texttt{--satcheck-normalize-const}}}\\
   & Use the current normal form (as recorded in the termbank rewrite cache)
     of the selected constant as the term for the grounding substitution.\\
-  \multicolumn{2}{l}{\texttt{--satcheck-normalize-unproc}}\\
-  & Enable re-simplification (heuristic re-revaluation) of unprocessed
+  \multicolumn{2}{l}{\texttt{--satcheck-normalize-unproc}\index{satcheck-normalize-unproc@\texttt{--satcheck-normalize-unproc}}}\\
+  & Enable re-simplification (heuristic re-evaluation) of unprocessed
     clauses before grounding for SAT checking.\\
 \end{tabular}
 
@@ -1554,14 +1891,14 @@ by the user via the following command line options.
 \section{The Watchlist Feature}
 \label{sec:options:watchlist}
 
-Since public release 0.81, E supports a \emph{watchlist}. A watchlist
+Since public release 0.81, E supports a \emph{watchlist}\index{watchlist}. A watchlist
 is a user-defined set of clauses. Whenever the prover
 encounters\footnote{Clauses are checked against the watchlist after
   normalization, both when they are inserted into \texttt{U} or if
   they are selected for processing.} a clause that subsumes one or
 more clauses from the watchlist, those clauses are removed from it.
 The saturation process terminates if the watchlist is empty (or, of
-course, if a saturated state or the empty clause have been reached).
+course, if a saturated state or the empty clause has been reached).
 
 There are two uses for a watchlist: To guide the proof search (using a
 heuristic that prefers clauses on the watchlist), or to find purely
@@ -1575,36 +1912,36 @@ consideration to clauses on the watchlist. This is currently supported
 via the \emph{priority functions} \texttt{PreferWatchlist} and
 \texttt{DeferWatchlist}. A clause evaluation function using
 \texttt{PreferWatchlist} will always select clauses which subsume
-watchlist clauses first. Similarly, using \texttt{DeferWatchlist} can
+watchlist clauses first. Similarly, \texttt{DeferWatchlist} can
 be used to put the processing of watchlist clauses off.
 
-There is a predefined clause selection heuristic \texttt{UseWatchlist}
+There is a predefined clause selection heuristic \texttt{UseWatchlist}\index{UseWatchlist@\texttt{UseWatchlist}}
 (select it with \texttt{-xUseWatchlist}) that will make sure that
 watchlist clauses are selected relatively early. It is a strong
-general purpose heuristic, and will maintain completeness of the
+general-purpose heuristic, and will maintain completeness of the
 prover. This should allow easy access to the watchlist feature even
 if you don't yet feel comfortable with specifying your own
 heuristics.
 
 To generate constructive proofs of clauses, just place them on the
-watch list and select output level 4 or greater (see
-section~\ref{sec:output:lots}). Steps affecting the watch list will be
-marked in the PCL2 output file. If you use the \emph{eproof} script
-for proof output or run \emph{epclextract} on your own, subproofs for
-watchlist steps will be automatically extracted.
+watchlist and select output level 4 or greater (see
+section~\ref{sec:output:lots}; note that output levels of 2 and above
+are deprecated). Steps affecting the watchlist will be marked in the
+PCL2 output file. If you run \emph{epclextract}\index{epclextract@\texttt{epclextract}} on this output,
+subproofs for watchlist steps will be automatically extracted.
 
 Note that this forward reasoning is not complete, i.e.\ the prover may
 never generate a given watchlist clause, even if it would be trivial
 to prove it via refutation.
 
-Options controlling the use of the watch list:\\
+Options controlling the use of the watchlist:\\
 \begin{tabular}{lp{5.8cm}}
-  \texttt{--watchlist=<arg>} & Select a file containing the watch list
-  clauses. Syntax should be the same syntax as your proof problem
+  \texttt{--watchlist=<arg>}\index{watchlist@\texttt{--watchlist}} & Select a file containing the watchlist
+  clauses. The syntax should be the same as that of your proof problem
   (E-LOP\index{LOP}, TPTP-1/2 or
   TPTP-3/TSTP\index{TPTP!language}). Just write down a list of
   clauses and/or formulas.\\
-  \texttt{--no-watchlist-simplification} & By default, watch list
+  \texttt{--no-watchlist-simplification}\index{no-watchlist-simplification@\texttt{--no-watchlist-simplification}} & By default, watchlist
   clauses are simplified with respect to the current set
   \texttt{P}. Use this option to disable the feature.
 \end{tabular}
@@ -1613,13 +1950,13 @@ Options controlling the use of the watch list:\\
 \section{Learning Clause Evaluation Functions}
 \label{sec:options:learning}
 
-E can use a knowledge base generated by analyzing many successful
+E can use a knowledge base generated\index{knowledge base}\index{learning} by analyzing many successful
 proof attempts to guide its search, i.e.\ it can \emph{learn} what
 kinds of clauses are likely to be useful for a proof and which ones
 are likely superfluous. The details of the learning mechanism can be
 found in~\cite{Schulz:Diss-2000,Schulz:KI-2001}. Essentially, an
 inference protocol is analyzed, useful and useless clauses are
-identified and generalized into \emph{clause patterns}, and the
+identified and generalized into \emph{clause patterns}\index{clause pattern}, and the
 resulting information is stored in a knowledge base. Later, new clauses
 that match a pattern are evaluated accordingly.
 
@@ -1627,7 +1964,7 @@ that match a pattern are evaluated accordingly.
 
 An E knowledge base is a directory containing a number of files,
 storing both the knowledge and configuration information. Knowledge
-bases are generated with the tool \texttt{ekb\_create}. If no argument
+bases are generated with the tool \texttt{ekb\_create}\index{ekb_create@\texttt{ekb\_create}}. If no argument
 is given, \texttt{ekb\_create} will create a knowledge base called
 \texttt{E\_KNOWLEDGE} in the current directory.
 
@@ -1638,22 +1975,18 @@ configuration. However, the defaults are usually quite sufficient.
 \subsubsection{Populating Knowledge Bases}
 
 The knowledge base contains information gained from clausal PCL2
-protocols of E. In a first step, information from the protocol is
-abstracted into a more compact form. A number of clauses is selected
-as training examples, and annotations about their role are computed.
-The result is a list of annotated clauses and a list of the axioms
-(initial clauses) of the problem. This step can be performed using the
-program \texttt{direct\_examples}\footnote{The name is an historical
-  accident and has no significance anymore}.
+protocols of E. Information from the protocol is abstracted into a
+more compact form: A number of clauses is selected as training
+examples, and annotations about their role are computed. The result is
+a list of annotated clauses and a list of the axioms (initial clauses)
+of the problem, which is then integrated into the knowledge base. The
+program \texttt{ekb\_ginsert}\index{ekb_ginsert@\texttt{ekb\_ginsert}} performs both steps: it extracts all
+pertinent information from a PCL2 protocol and inserts it into a
+designated knowledge base. (The older program \texttt{ekb\_insert}\index{ekb_insert@\texttt{ekb\_insert}}
+inserts examples that have already been extracted into this compact
+form. For most applications it is obsolete.)
 
-In a second step, the collected information is integrated into the
-knowledge base. For this purpose, the program \texttt{ekb\_insert}
-can be used. However, it is probably more convenient to use the single
-program \texttt{ekb\_ginsert}, which directly extracts all pertinent
-information from a PCL2 protocol and inserts it into a designated
-knowledge base.
-
-The program \texttt{ekb\_delete} will delete an example from a
+The program \texttt{ekb\_delete}\index{ekb_delete@\texttt{ekb\_delete}} will delete an example from a
 knowledge base. This process is not particularly efficient, as the
 whole knowledge base is first parsed.
 
@@ -1661,11 +1994,11 @@ whole knowledge base is first parsed.
 \subsubsection{Using Learned Knowledge}
 
 The knowledge in a knowledge base can be utilized by the two clause
-evaluation functions \texttt{TSMWeight()} and \texttt{TSMRWeight()}.
+evaluation functions \texttt{TSMWeight()}\index{TSMWeight@\texttt{TSMWeight}} and \texttt{TSMRWeight()}\index{TSMRWeight@\texttt{TSMRWeight}}.
 Both compute a modification weight based on the learned knowledge, and
 apply it to a conventional symbol-counting base weight (similar to
 \texttt{Clauseweight()} for \texttt{TSMWeight()} and
-\texttt{Refinedweight()} for \texttt{TSMWeight()}. An example command
+\texttt{Refinedweight()} for \texttt{TSMRWeight()}). An example command
 line is:
 
 \texttt{eprover -x'(1*TSMWeight(ConstPrio, 1, 1, 2, flat,
@@ -1689,18 +2022,18 @@ TBC - run \texttt{eprover --help} for a short overview.
 \chapter{Input Language}
 \label{sec:language}
 
-E supports three different input formats and two different output
+E supports three different input formats\index{input format} and two different output
 formats. If no particular format is explicitly requested, E will
 determine the input format based on the first tokens of the input file
-and also select a  matching output format.
+and also select a matching output format.
 
 \section{LOP}
 
-E originally used E-LOP, a dialect of the LOP\index{LOP} language
+E originally used E-LOP\index{E-LOP|see{LOP}}, a dialect of the LOP\index{LOP} language
 designed for SETHEO\index{SETHEO}. At the moment, your best bet is to
 retrieve the LOP description from the E web site~\cite{E:WWW-22}
 and/or check out the examples available from it.  LOP is very close to
-Prolog, and E can usually read many fully declarative Prolog files if
+Prolog\index{Prolog}, and E can usually read many fully declarative Prolog files if
 they do not use arithmetic or rely on predefined symbols. Plain SETHEO
 files usually also work very well.  There are a couple of minor
 differences, however:
@@ -1719,11 +2052,11 @@ differences, however:
   symbols. This should not usually affect pure theorem proving tasks.
 \item E normally treats procedural clauses exactly as it treats
   declarative clauses. Query clauses (clauses with an empty head and
-  starting with \texttt{?-}, e.g. \texttt{?-$\sim$p(X), q(X).} can
-  optionally be used to define the a set of \emph{goal clauses} (by
+  starting with \texttt{?-}, e.g. \texttt{?-$\sim$p(X), q(X).}) can
+  optionally be used to define a set of \emph{goal clauses}\index{goal clause} (by
   default, all negative clauses are considered to be goals). At the
   moment, this information is only used for the initial set of support
-  (with \texttt{--sos-uses-input-types}). Note that you can still
+  (with \texttt{--sos-uses-input-types}\index{sos-uses-input-types@\texttt{--sos-uses-input-types}}\index{set of support}). Note that you can still
   specify arbitrary clauses as query clauses, since LOP supports
   negated literals.
 \end{itemize}
@@ -1731,57 +2064,57 @@ differences, however:
 \section{TPTP-2 and TPTP-3 Formats}
 
 The TPTP\index{TPTP}~\cite{Sutcliffe:TPTP-WWW} is a library of
-problems for automated theorem prover. Problems in the TPTP are
+problems for automated theorem provers. Problems in the TPTP are
 written in TPTP syntax\index{TPTP!language}. There are two major
 versions of the TPTP syntax, both of which are supported by E.
 
-Version 2\footnote{Version 1 allowed the specification of problems in
+Version 2\index{TPTP!version 2}\footnote{Version 1 allowed the specification of problems in
   clause normal form only. Version 2 is a conservative extension of
   version 1 and adds support for full first order formulas.} of the
-TPTP syntax was used up for TPTP releases previous to TPTP~3.0.0.  The
+TPTP syntax was used for TPTP releases previous to TPTP~3.0.0.  The
 current version 3 of the TPTP syntax, described in
 \cite{SSCG:IJCAR-2006}, covers both input problems and both proof and
 model output using one consistent formalism. It has been used as the
 native format for TPTP releases since TPTP~3.0.0.
 
 Parsing in TPTP format version 2 is enabled by the options
-\texttt{--tptp-in}, \texttt{tptp2-in}, \texttt{--tptp-format} and
-\texttt{--tptp2-format}. The last two options also select TPTP 2
+\texttt{--tptp-in}\index{tptp-in@\texttt{--tptp-in}}, \texttt{--tptp2-in}\index{tptp2-in@\texttt{--tptp2-in}}, \texttt{--tptp-format}\index{tptp-format@\texttt{--tptp-format}} and
+\texttt{--tptp2-format}\index{tptp2-format@\texttt{--tptp2-format}}. The last two options also select TPTP 2
 format for the output of normal clauses during and after
 saturation. Proof output will be in PCL2 format, however.
 
-TPTP syntax version 3~\cite{SSCG:IJCAR-2006,SSCB:LPAR-2012} is the
+TPTP syntax version 3\index{TPTP!version 3}\index{TSTP|see{TPTP, version 3}}~\cite{SSCG:IJCAR-2006,SSCB:LPAR-2012} is the
 currently recommended format. It is supported by many provers, it is
 more consistent than the old TPTP language, and it adds a number of
 useful features.  E supports TPTP-3 syntax with the options
-\texttt{--tstp-in} , \texttt{tptp3-in}, \texttt{--tstp-format} and
-\texttt{--tptp3-format}. The last two options will also enable TPTP-3
+\texttt{--tstp-in}\index{tstp-in@\texttt{--tstp-in}}, \texttt{--tptp3-in}\index{tptp3-in@\texttt{--tptp3-in}}, \texttt{--tstp-format}\index{tstp-format@\texttt{--tstp-format}} and
+\texttt{--tptp3-format}\index{tptp3-format@\texttt{--tptp3-format}}. The last two options will also enable TPTP-3
 format for proof output. Note that many of E's support tools still
 require PCL2 format. Various tools for processing TPTP-3 proof format
 are available via the TPTP web-site, \url{http://www.tptp.org}.
 
 In either TPTP format, clauses and formulas with TPTP type
-\texttt{conjecture}, \texttt{negated\_conjecture}, or
+\texttt{conjecture}, \texttt{negated\_conjecture}\index{formula role}\index{conjecture}, or
 \texttt{question} (the last two in TPTP-3 only) are considered goal
 clauses for the \texttt{--sos-uses-input-types} option.
 
 \section{Higher-order extension}
 
-As part of the Matryoshka project
+As part of the Matryoshka project\index{Matryoshka project}\index{higher-order logic}
 (\url{http://matryoshka.gforge.inria.fr/}) E has been extended to
-optionally support lambda-free higher-order logic (LFHOL) and full
+optionally support lambda-free higher-order logic (LFHOL)\index{LFHOL}\index{lambda-free higher-order logic|see{LFHOL}} and full
 monomorphic higher-order logic. The option can be enabled at compile
-time by passing \texttt{--enable-ho} to the \texttt{configure} script.
+time by passing \texttt{--enable-ho}\index{enable-ho@\texttt{--enable-ho}} to the \texttt{configure} script.
 
 In this section we give a very short introduction to (LF)HOL syntax
-and semantics. Detailed description (which includes semantics) can be
+and semantics. A detailed description (which includes semantics) can be
 found in a paper by Bentkamp, Blanchette, Cruanes, and
 Waldmann~\cite{BBCW:IJCAR-2018}, available at
 \url{http://matryoshka.gforge.inria.fr/pubs/lfhosup_report.pdf}. The
 implementation is described
 in~\cite{VBCS:TACAS-2019,VBCS:LFHOReport-2018}.
 
-LFHOL extends FOL by allowing partial appliciation of function symbols
+LFHOL extends FOL by allowing partial application of function symbols
 as well as application of variables to other terms. Unlike other HOLs,
 there is no comprehension principle, and boolean formulae can only
 appear as atoms (not as arguments to other symbols). Quantification
@@ -1789,7 +2122,7 @@ over booleans is not allowed. LFHOL is simply typed -- each type is
 either atomic or a function type.
 
 For E~2.3 and up, LFHOL formulas are expressed using a subset of TPTP
-THF syntax. From E~3.0, the prover supports full (monomorphic)
+THF syntax\index{THF}. From E~3.0, the prover supports full (monomorphic)
 higher-order logic. More precisely, E can parse and process a subset
 of THF syntax that is monomorphic, without the constants \texttt{!!}
 and \texttt{??}, and without anything else that will give you an error
@@ -1799,9 +2132,9 @@ As an example, LFHOL is expressive enough to reason about higher-order
 combinators such as \textsf{map} (pointwise application of a function
 to a list) or \textsf{power} (iterative application of a function).
 
-The example problem \texttt{list.p} in the directory
+The example problem \texttt{lists.p} in the directory
 \texttt{EXAMPLE\_PROBLEMS/LFHOL} shows how LFHOL features can be used
-to succintly express problems that have more verbose encodings in FOL.
+to succinctly express problems that have more verbose encodings in FOL.
 
 To get a feeling for what is provable in LFHOL, consider the following
 example:
@@ -1812,7 +2145,7 @@ In most HOLs, this formula is provable, and the witness is the
 function $\lambda x \, y. \, \textsf{f} \, y \, x$. In LFHOL, the
 function cannot be synthesized, so the proof can only be concluded if
 such a function is explicitly described in the axiomatization.  This
-proof problem is also provdied in \texttt{EXAMPLE\_PROBLEMS/LFHOL},
+proof problem is also provided in \texttt{EXAMPLE\_PROBLEMS/LFHOL},
 both with and without the axiom providing the permuting function.
 
 
@@ -1820,38 +2153,70 @@ both with and without the axiom providing the permuting function.
 \label{sec:output}
 
 E has several different output levels, controlled by the option
-\texttt{-l} or \texttt{--output-level}. Level 0 prints nearly no
+\texttt{--output-level}\index{output level}\index{output-level@\texttt{--output-level}}
+(short \texttt{-l}). Level 0 prints nearly no
 output except for the result. Level 1 is intended to give humans a
 somewhat readable impression of what is going on inside the inference
-engine.  Levels 3 to 6 output increasingly more information about the
-inside processes in PCL2\index{PCL} format. At level 4 and above, a (large)
-superset of the proof inferences is printed. You can use the
-\texttt{epclextract} utility in \texttt{E/PROVER/} to extract a simple
-proof object.
+engine. Levels 2 and above output increasingly more information about
+the internal processes in PCL2\index{PCL} or TPTP-3 format. These
+levels are \emph{deprecated}. Their role has been taken over by proof
+objects (option \texttt{--proof-object}, see
+section~\ref{sec:output:proofobj}).
 
-In Level 0 and 1, everything E prints is either a clause that is
+At levels 0 and 1, everything E prints is either a clause that is
 implied by the original axioms, or a comment (or, very often, both).
+
+Comments start with \verb+%+, the TPTP comment character\index{comment character}. If E has
+been configured with \texttt{--unix-comments}\index{unix-comments@\texttt{--unix-comments}}, they start with
+\verb+#+ instead.
 
 
 \section{The Bare Essentials}
 \label{sec:output:essentials}
 
 In silent mode (\texttt{--output-level=0}, \texttt{-s} or
-\texttt{--silent}), E will not print any output during saturation. It
+\texttt{--silent}\index{silent mode}\index{silent@\texttt{--silent}}), E will not print any output during saturation. It
 will print a one-line comment documenting the state of the proof
-search after termination. The following possibilities exist:
+search after termination. This is followed by a second line with the
+\emph{SZS status}\index{SZS status} of the problem, a standardized result description
+used by the TPTP world, e.g.\ by the CASC competition and by tools
+that call E. The SZS status line has the form
+\begin{verbatim}
+% SZS status <status>
+\end{verbatim}
+where \texttt{<status>} is a single word. If the input contains a
+conjecture, the status is relative to the conjecture (e.g.\
+\texttt{Theorem}), otherwise it describes the clause set
+(e.g.\ \texttt{Unsatisfiable}). The following possibilities exist:
 
 \begin{itemize}
 \item The prover found a proof. This is denoted by the output string
 \begin{verbatim}
-# Proof found!
+% Proof found!
 \end{verbatim}
+  followed by one of these status lines:
+\begin{verbatim}
+% SZS status Theorem
+% SZS status ContradictoryAxioms
+% SZS status Unsatisfiable
+\end{verbatim}
+  \texttt{Theorem} means\index{SZS status!Theorem@\texttt{Theorem}} that the conjecture follows from the
+  axioms. If the input contains a conjecture, but the proof does not
+  use it (i.e.\ the axioms are already inconsistent on their own), the
+  status is \texttt{ContradictoryAxioms}\index{SZS status!ContradictoryAxioms@\texttt{ContradictoryAxioms}}. \texttt{Unsatisfiable} is\index{SZS status!Unsatisfiable@\texttt{Unsatisfiable}}
+  used for problems without a conjecture.
 \item The problem does not have a proof, i.e. the specification is
   satisfiable (and E can detect this):
 \begin{verbatim}
-# No proof found!
+% No proof found!
+% SZS status CounterSatisfiable
+% SZS status Satisfiable
 \end{verbatim}
-  Ensuring the completeness of a prover is much harder than ensuring
+  The status is \texttt{CounterSatisfiable}\index{SZS status!CounterSatisfiable@\texttt{CounterSatisfiable}} (the conjecture does not
+  follow from the axioms) if there is a conjecture, and
+  \texttt{Satisfiable} otherwise\index{SZS status!Satisfiable@\texttt{Satisfiable}}.
+
+  Ensuring the completeness\index{completeness} of a prover is much harder than ensuring
   correctness. Moreover, proofs can easily be checked by analyzing the
   output of the prover, while such a check for the absence of proofs
   is rarely possible. I do believe that the current version of E is
@@ -1859,49 +2224,80 @@ search after termination. The following possibilities exist:
     memory (see below), the user selects an unfair strategy (in which
     case the prover may never terminate), or some strange and
     unexpected things happen.} but my belief in the former is stronger
-  than my belief in the latter\ldots...
+  than my belief in the latter\ldots
 \item A (hard) resource limit was hit. For memory this can be either
-  due to a per process limit (set with \texttt{limit} or the prover
-  option \texttt{--memory-limit}), or due to running out of virtual
-  memory. For CPU time, this case is triggered if the per process CPU
+  due to a per-process limit (set with \texttt{limit} or the prover
+  option \texttt{--memory-limit}\index{memory-limit@\texttt{--memory-limit}}\index{resource limits!memory}), or due to running out of virtual
+  memory. For CPU time, this case is triggered if the per-process CPU
   time limit is reached and signalled to the prover via a
   \texttt{SIGXCPU} signal. This limit can be set with \texttt{limit}
-  or, more reliable, with the option \texttt{--cpu-limit}. The output
+  or, more reliably, with the option \texttt{--cpu-limit}\index{cpu-limit@\texttt{--cpu-limit}}\index{resource limits!CPU time}. The output
   string is one of the following two, depending on the exact reason
   for termination:
 \begin{verbatim}
-# Failure: Resource limit exceeded (memory)
-# Failure: Resource limit exceeded (time)
+% Failure: Resource limit exceeded (memory)
+% Failure: Resource limit exceeded (time)
+\end{verbatim}
+  In both cases, the status is\index{SZS status!ResourceOut@\texttt{ResourceOut}}
+\begin{verbatim}
+% SZS status ResourceOut
 \end{verbatim}
 \item A user-defined limit was reached during saturation, and the
   saturation process was stopped gracefully. Limits include number of
   processed clauses, number of total clauses, and CPU time (as set
-  with \texttt{--soft-cpu-limit}). The output string is
+  with \texttt{--soft-cpu-limit}\index{soft-cpu-limit@\texttt{--soft-cpu-limit}}\index{resource limits!user-defined}). The output is
 \begin{verbatim}
-# Failure: User resource limit exceeded!
+% Failure: User resource limit exceeded!
+% SZS status ResourceOut
 \end{verbatim}
-  \ldots and the user is expected to know which limit he selected.
-\item By default, E is \emph{complete}, i.e. it will only terminate if
+  \ldots and the user is expected to know which limit they selected.
+\item By default, E is \emph{complete}\index{completeness}, i.e. it will only terminate if
   either the empty clause is found or all clauses have been processed
   (in which case the processed clause set is satisfiable). However, if
-  the option \texttt{--delete-bad-limit} is given or if automatic mode
+  the option \texttt{--delete-bad-limit}\index{delete-bad-limit@\texttt{--delete-bad-limit}} is given or if automatic mode
   in connection with a memory limit is used, E will periodically
   delete clauses it deems unlikely to be processed to avoid running
   out of memory. In this case, completeness cannot be ensured any
   more. This effect manifests itself extremely rarely. If it does, E
-  will print the following string:
+  will print the following:
 \begin{verbatim}
-  # Failure: Out of unprocessed clauses!
+% Failure: Out of unprocessed clauses!
+% SZS status GaveUp
 \end{verbatim}
-  This is roughly equivalent to Otter\index{Otter}'s \texttt{SOS empty} message.
-\item Finally, it is possible to chose restricted calculi when
-  starting E. This is useful if E is used as a normalization tool or
-  as a preprocessor or lemma generator. In this case, E will print a
+  This is roughly equivalent to Otter\index{Otter}\index{SZS status!GaveUp@\texttt{GaveUp}}'s \texttt{SOS
+    empty} message. The same output is produced if E runs out of
+  clauses on a higher-order problem, since E's higher-order calculus
+  is not complete.
+\item It is possible to choose restricted calculi when starting
+  E. This is useful if E is used as a normalization tool or as a
+  preprocessor or lemma generator. In this case, E will print a
   corresponding message:
 \begin{verbatim}
-# Clause set closed under restricted calculus!
+% Clause set closed under restricted calculus!
+% SZS status GaveUp
 \end{verbatim}
+  Similarly, if the input contains interpreted symbols (such as
+  arithmetic), saturation does not imply satisfiability, and E
+  prints
+\begin{verbatim}
+% Clause set saturated up to interpreted theories!
+% SZS status GaveUp
+\end{verbatim}
+\item In automatic scheduling mode (\texttt{--auto-schedule})\index{strategy scheduling}, E
+  reports \texttt{GaveUp} if all strategies of the schedule have
+  terminated without a result.
+\item If E only performs a part of its work (with \texttt{--cnf},
+  \texttt{--syntax-only}, or \texttt{--prune}), the status is
+  \texttt{Unknown}\index{SZS status!Unknown@\texttt{Unknown}}.
+\item Finally, with \texttt{--error-on-empty}, an input without any
+  clauses or formulas results in \texttt{InputError}\index{SZS status!InputError@\texttt{InputError}}. Syntax errors
+  and other fatal errors are reported on standard error, without an
+  SZS status line, and E terminates with a non-zero exit code.
 \end{itemize}
+
+If E runs a strategy\index{strategy scheduling} schedule, the individual strategies are run as
+separate processes, and only the result of the successful strategy is
+printed (preceded by a comment naming the strategy).
 
 
 \section{Observing Saturation}
@@ -1909,51 +2305,53 @@ search after termination. The following possibilities exist:
 
 If you run E without selecting an output level (or by setting it
 explicitly to 1), E will print each non-tautological, non-subsumed
-clause it processes as a comment. It will also print a hash
-('\verb+#+') for each clause it tries to process but can prove to be
-superfluous.
+clause it processes as a comment. It will also print the comment
+character ('\verb+%+') for each clause it selects for
+processing, so that clauses found to be superfluous show up as a
+sequence of these characters.
 
 This mode gives some indication of progress, and as the output is
 fairly restricted, does not slow the prover down too much.
 
-For any output level greater than 0, E will also print statistical
+For any output level greater than 0\index{statistics}, E will also print statistical
 information about the proof search and final clause sets. The data
-should be fairly self-explaining.
+should be fairly self-explanatory.
 
 
 \section{Inference Protocols}
 \label{sec:output:lots}
 
-THIS FEATURE IS DEPREACIATED. SEE NEXT SECTION. At output levels
-greater that 1, E prints certain inferences in PCL2\index{PCL}
-format\footnote{PCL2 is a proof output designed as a successor to
-  PCL~\cite{DS94a,DS94b,DS96a}.} or TPTP-3 output
-format\index{TPTP!language}.  At level 2, it only prints generating
-inferences. At level 4, it prints all generating and modifying
-inferences, and at level 6 it also prints PCL/TPTP-3 steps that don't
-correspond to inferences, but give some insight into the internal
-operation of the inference engine.  This protocol is fairly readable
-and, from level 4 on can be used to check the proof with the utility
-\texttt{checkproof} provided with the distribution.
+\emph{Output levels of 2 and above are deprecated. Their role has
+  been taken over by proof objects (see the next section).}
 
-Note that this feature has been replaced by the dynamic construction
-of proof objects, and is no longer actively maintained. As a result,
-strange things may happen, and newer inferences may not be supported
-at all. It's not (yet) been removed because some people still find it
+At output levels greater than 1\index{inference protocol}, E prints certain inferences in
+PCL2\index{PCL} format\footnote{PCL2 is a proof output designed as a
+  successor to PCL~\cite{DS94a,DS94b,DS96a}.} or TPTP-3 output
+format\index{TPTP!language}. At level 2, it only prints generating
+inferences. Higher levels add modifying inferences and, finally,
+PCL/TPTP-3 steps that don't correspond to inferences, but give some
+insight into the internal operation of the inference engine. The
+\texttt{epclextract}\index{epclextract@\texttt{epclextract}} utility in \texttt{E/PROVER/} can extract a
+proof from such a protocol.
+
+This feature is no longer actively maintained. As a result, strange
+things may happen, and newer inferences may not be supported at
+all. It has not (yet) been removed because some people still find it
 useful for debugging.
 
-\section{Proofs Objects}
+\section{Proof Objects}
+\label{sec:output:proofobj}
 
 
-E~1.9 and later can internally record all necessary information for
-proof output. It makes use of the DISCOUNT loop property that only
+E~1.9 and later can internally record\index{proof object} all necessary information for
+proof output. It makes use of the DISCOUNT loop\index{DISCOUNT loop} property that only
 processed clauses (usually a small subset of all clauses in the search
 state) can ever participate in generating inferences or be used to
 simplify other clauses. For each clause, the system stores its origin
 (usually a generating inference and the parents), and a history of
 simplifications (inference rule and side premises). Only if a
-processed clause can be backward-simplified by a new clause, the
-original is archived and replaced by a simplified copy in the search
+processed clause can be backward-simplified by a new clause is the
+original archived and replaced by a simplified copy in the search
 state (which points to the original as its parent).
 
 When the empty clause has been derived and hence a proof concluded,
@@ -1966,7 +2364,14 @@ objects can typically be processed with the same tools as full
 inference protocols.
 
 Proof-object generation and output are activated by
-\texttt{--proof-object}.
+\texttt{--proof-object}\index{proof-object@\texttt{--proof-object}}. The optional argument selects the level of
+detail. Level 1 (used if no argument is given) gives a compact proof
+object that lists each inference rule with its premises. At level 3,
+the clause after each simplification step (rewriting, unfolding,
+simplify-reflect, condensation, normalization, destructive equality
+resolution and clause splitting) is printed as well, so that every
+step is a separate inference. These additional clauses take no part
+in the proof search. Level 0 suppresses the proof object.
 
 
 \section{Answers}
@@ -2005,10 +2410,10 @@ example.
   \hline
   \textbf{Answers} (\texttt{eprover -s --answers})\\
   \hline
-  \verb|# SZS status Theorem|\\
-  \verb+# SZS answers Tuple [[hume]|_]+\\
-  \verb+# SZS answers Tuple [([socrates]|[plato])|_]+\\
-  \verb|# Proof found!|\\
+  \verb|% SZS status Theorem|\\
+  \verb+% SZS answers Tuple [[hume]|_]+\\
+  \verb+% SZS answers Tuple [([socrates]|[plato])|_]+\\
+  \verb|% Proof found!|\\
   \hline
 \end{tabular}\\
 
@@ -2023,14 +2428,14 @@ has been kept intentionally simple, the system also supports complex
 terms and variables as parts of answers, in that case representing the
 set of all instances.
 
-The \texttt{--answers=<x>} option controls the number of answers
+The \texttt{--answers=<x>}\index{answers@\texttt{--answers}} option controls the number of answers
 generated. By default, the prover terminates after the first
 successful proof, and thus only provides one answer. Using the option
 without an argument will make the prover search for \texttt{LONG\_MAX}
 answers, i.e.\ a practically unlimited number. Using a positive integer
 argument limits the number of answers to the limit given.
 
-The option \texttt{--conjectures-are-questions} will make the prover
+The option \texttt{--conjectures-are-questions}\index{conjectures-are-questions@\texttt{--conjectures-are-questions}} will make the prover
 treat any formula of type \texttt{conjecture} as a question, not just
 formulas with explicit type \texttt{question}.
 
@@ -2047,20 +2452,20 @@ clause sets (with additional information).
 First, E can give you some technical information about the conditions
 it runs under.
 
-The option \texttt{--print-pid} will make E print its process id as a
-comment, in the format \texttt{\# Pid: XXX}, where \texttt{XXX} is an
+The option \texttt{--print-pid}\index{print-pid@\texttt{--print-pid}} will make E print its process id as a
+comment, in the format \texttt{\% Pid: XXX}, where \texttt{XXX} is an
 integer number. This is useful if you want to send signals to the
 prover (in particular, if you want to terminate the prover) to control
 it from the outside.
 
-The option \texttt{-R} (\texttt{--resources-info}) will make E print a
+The option \texttt{-R} (\texttt{--resources-info})\index{resources-info@\texttt{--resources-info}} will make E print a
 summary of used system resources after graceful termination:
 
 \begin{verbatim}
-# User time                : 0.010 s
-# System time              : 0.020 s
-# Total time               : 0.030 s
-# Maximum resident set size: 0 pages
+% User time                : 0.010 s
+% System time              : 0.020 s
+% Total time               : 0.030 s
+% Maximum resident set size: 0 pages
 \end{verbatim}
 
 Most operating systems do not provide a valid value for the resident
@@ -2069,11 +2474,11 @@ not depend on the last value to carry any meaningful information. The
 time information is required by most standards and should be useful
 for all tested operating systems.
 
-E can be used not only as a prover, but as a normalizer for formulae
-or as a lemma generator. In these cases, you will not only want to know
+E can be used not only as a prover, but as a normalizer for formulae\index{normalization}
+or as a lemma generator\index{lemma generation}. In these cases, you will not only want to know
 if E found a proof, but also need some or all of the derived clauses,
 possibly with statistical information for filtering. This is supported
-with the \texttt{--print-saturated} and \texttt{--print-sat-info}
+with the \texttt{--print-saturated}\index{print-saturated@\texttt{--print-saturated}} and \texttt{--print-sat-info}\index{print-sat-info@\texttt{--print-sat-info}}
 options for E.
 
 The option \texttt{--print-saturated} takes as its argument a string
@@ -2082,6 +2487,7 @@ clauses E knows about. The following table contains the meaning of the
 individual letters:
 
 \begin{tabular}{lp{9cm}}
+  \texttt{t} & Type declarations.\\
   \texttt{e} & Processed positive unit clauses (\emph{Equations}).\\
   \texttt{i} & Processed negative unit clauses (\emph{Inequations}).\\
   \texttt{g} & Processed non-unit clauses (except for the empty
@@ -2090,9 +2496,9 @@ individual letters:
   been computed.\\
   \texttt{E} & Unprocessed positive unit clauses.\\
   \texttt{I} & Unprocessed negative unit clauses.\\
-  \texttt{G} & Unprocessed non-unit clause (this set may contain the
+  \texttt{G} & Unprocessed non-unit clauses (this set may contain the
   empty clause in very rare cases).\\
-  \texttt{a} & Print equality axioms (if equality is present in the
+  \texttt{a} & Print equality axioms\index{equality axioms} (if equality is present in the
   problem). This letter prints axioms for reflexivity, symmetry, and
   transitivity, and a set of substitutivity axioms, one for each
   argument position of every function symbol and predicate symbol.\\
@@ -2103,17 +2509,17 @@ individual letters:
 The short form, \texttt{-S}, is equivalent to
 \texttt{--print-saturated=eigEIG}. If the option
 \texttt{--print-sat-info} is set, then each of the clauses is followed
-by a comment of the form \texttt{\# info(id, pd, pl, sc, cd, nl,
+by a comment of the form \texttt{\% info(id, pd, pl, sc, cd, nl,
   no, nv)}. The following table explains the meaning of these values:
 
 \begin{tabular}{lp{10cm}}
 \texttt{id} & Clause ident (probably only useful internally) \\
 \texttt{pd} & Depth of the derivation graph for this clause \\
-\texttt{pl} & Number of nodes in the derivation grap \\
+\texttt{pl} & Number of nodes in the derivation graph \\
 \texttt{sc} & Symbol count (function symbols and variables) \\
 \texttt{cd} & Depth of the deepest term in the clause \\
 \texttt{nl} & Number of literals in the clause \\
-\texttt{no} & Number of variable occurences \\
+\texttt{no} & Number of variable occurrences \\
 \texttt{nv} & Number of different variables \\
 \end{tabular}
 
@@ -2121,7 +2527,7 @@ by a comment of the form \texttt{\# info(id, pd, pl, sc, cd, nl,
 \chapter{Additional utilities}
 
 The E distribution contains a number of programs beyond the main
-prover. The following sections contains a short description of the
+prover. The following sections contain a short description of the
 programs that are reasonably stable. All of the utilities support the
 option \texttt{--help} to print a description of the operation and all
 supported options.
@@ -2151,12 +2557,12 @@ Table~\ref{tab:opts}.
     \multicolumn{2}{l}{\texttt{-v}}\\
     \multicolumn{2}{l}{\texttt{--verbose[=level]}}\\
     & Make the program more verbose. Verbose output is written to
-    \texttt{stterr}, not the standard output, and will cover technical
+    \texttt{stderr}, not the standard output, and will cover technical
     aspects. Most programs support verbosity levels 0 (the default),
     1, and 2, with \texttt{-v} selecting level 1.\\
     \multicolumn{2}{l}{\texttt{-s}}\\
     \multicolumn{2}{l}{\texttt{--silent}}\\
-    & Reduce output of the tool to a minimal. \\
+    & Reduce the output of the tool to a minimum. \\
     \multicolumn{2}{l}{\texttt{-o<outfile>}}\\
     \multicolumn{2}{l}{\texttt{--output-file=<outfile>}}\\
     & By default, most of the programs in the E distribution provide
@@ -2181,25 +2587,25 @@ Table~\ref{tab:opts}.
 
 
 \section{Grounding: \texttt{eground}}
-\index{eground|texttt}
+\index{eground@\texttt{eground}}
 
-The Bernays-Sch{\"o}nfinkel class is a decidable fragment of
+The Bernays-Sch{\"o}nfinkel class\index{Bernays-Sch\"onfinkel class} is a decidable fragment of
 first-order logic. Problems from this class can be clausified into
 clause normal form without non-constant function symbols. This clausal
-class is \emph{effectively propositional} (EPR), since the Herbrand
+class is \emph{effectively propositional} (EPR)\index{effectively propositional}\index{EPR|see{effectively propositional}}, since the Herbrand
 universe is finite. The program \texttt{eground} takes a problem from
 the Bernays-Sch{\"o}nfinkel class, or an EPR clause normal form
 problem, and tries to convert it into an equisatisfiable propositional
-problem. It does so by clausification and instantiation of the the
-clausal problem. The resulting propositional problem can than be
+problem. It does so by clausification and instantiation of the
+clausal problem. The resulting propositional problem can then be
 handed to a propositional reasoner (e.g. Chaff~\cite{MMZZM:DAC-2001}
-or MiniSAT~\cite{ES:SAT-2003}). One pre-packaged system build on this
-principles is GrAnDe~\cite{SS:CADE-2002}.
+or MiniSAT~\cite{ES:SAT-2003}). One pre-packaged system built on this
+principle is GrAnDe~\cite{SS:CADE-2002}.
 
 \texttt{Eground} uses a number of techniques to reduce the number of
 instances generated. The technical background is described
 in~\cite{Schulz:FLAIRS-2002}. The program can generate output in LOP,
-TPTP-2 and TPTP-3 format, but also directly in the DIMACS format used
+TPTP-2 and TPTP-3 format, but also directly in the DIMACS format\index{DIMACS} used
 by many propositional reasoners.
 
 A typical command line for starting \texttt{eground} is:
@@ -2211,7 +2617,7 @@ A typical command line for starting \texttt{eground} is:
 
 
 \section{Rewriting: \texttt{enormalizer}}
-\index{enormalizer|texttt}
+\index{enormalizer@\texttt{enormalizer}}
 
 The program \texttt{enormalizer} uses E's shared terms, cached
 rewriting, and indexing to implement an efficient normalizer. It reads
@@ -2222,7 +2628,7 @@ The rule set can be specified as a set of positive unit clauses and/or
 formulas that clausify into unit clauses. Literals are taken as
 rewrite rules with the orientation they are specified in the input. In
 particular, no term ordering is applied, and neither termination nor
-confluence are ensured or verified. The rewrite rules are applied
+confluence is ensured or verified. The rewrite rules are applied
 exhaustively, but in an unspecified order. Subterms are normalized in
 strict leftmost/innermost manner. In particular, all subterms are
 normalized before a superterm is rewritten.
@@ -2237,19 +2643,19 @@ A typical command line for starting \texttt{enormalizer} is:
 
 
 \section{Multiple queries: \texttt{e\_ltb\_runner}}
-\index{e\_ltb\_runner|texttt}\index{batch processing}
+\index{e_ltb_runner@\texttt{e\_ltb\_runner}}\index{batch processing}
 
 E is designed to handle individual proof problems, one at a time. The
-prover has mechanism to handle even large specifications. However, in
+prover has mechanisms to handle even large specifications. However, in
 cases where multiple queries or conjectures are posed against a large
 background theory, even the parsing of the background theory may take
 up significant time. \texttt{E\_ltb\_runner} has been developed to
 efficiently handle this situation. It can read the background theory
 once, and then run E with additional axioms and different conjectures
-against this background theory without re-parsing of the full theory.
+against this background theory without re-parsing the full theory.
 
 The program was originally designed for running sets of queries
-against \emph{large theories} in \emph{batch mode}, but now also
+against \emph{large theories}\index{large theories} in \emph{batch mode}, but now also
 supports interactive queries. However, \texttt{e\_ltb\_runner} is in a
 more prototypical state than most of the E distribution. In
 particular, any syntax error in the input will cause the whole program
@@ -2279,7 +2685,7 @@ used on a multi-core machine with sufficient amounts of memory.
 semantics, and hence will only (and implicitly) work with the TPTP-3
 syntax. The main program runs several instances of \texttt{eprover} as
 sub-processes. Unless that executable is in the search path, the full
-path should be given as as the optional second argument to the
+path should be given as the optional second argument to the
 program.
 
 A typical command line for starting \texttt{e\_ltb\_runner} is:
@@ -2289,7 +2695,7 @@ A typical command line for starting \texttt{e\_ltb\_runner} is:
 \end{verbatim}
 
 For interactive use, add the option \texttt{--interactive}, for
-multi-format support (see below) add \texttt{--variant27}.
+multi-format support (see below) add \texttt{--variants27}.
 
 
 \subsection{Batch specification file}
@@ -2301,7 +2707,7 @@ year. E tracks this development. The E~1.9 distribution implements
 support for the LTB format used in CASC-24/CASC-25 and documented at
 \url{http://www.cs.miami.edu/~tptp/CASC/24/Design.html#Problems},
 subsection \emph{Batch Specification Files}. It tries to maintain
-backwards-compatibility to for the LTB format used in CASC-J6 and
+backward compatibility with the LTB format used in CASC-J6 and
 documented at
 \url{http://www.cs.miami.edu/~tptp/CASC/J6/Design.html#Problems}. Later
 versions support later formats. In particular, E~2.4 adds support for
@@ -2347,7 +2753,7 @@ include('Axioms/CSR003+5.ax').
 
 Figure~\ref{fig:ltbspec} shows an example of an LTB batch
 specification file. \texttt{E\_ltb\_runner} ignores all comment lines
-in the batch specification file. The non-comment-lines are described
+in the batch specification file. The non-comment lines are described
 below.
 
 \begin{itemize}
@@ -2377,17 +2783,18 @@ below.
   \end{itemize}
 \item \texttt{output.desired \emph{space\_separated\_list}}
 
-   This specifies what output is required from the system. Available
+  This specifies what output is desired from the system. Available
   values are as for the previous option.  \texttt{E\_ltb\_runner}
   treats this exactly as the required output.
 \item \texttt{limit.time.problem.wc \emph{limit\_in\_seconds}}
+
   The wall clock time limit allowed per problem. If this is zero, no
   per-problem limit exists.
 \item The specification of the background theory, in the form of a
-  list of TPTP \texttt{include} statement. Note that the file names
+  list of TPTP \texttt{include} statements. Note that the file names
   will be interpreted as always: An absolute file name is an absolute
   file name. A relative file name is relative to the current working
-  directory, or, of the file is not found, relative to the value of
+  directory, or, if the file is not found, relative to the value of
   the \texttt{TPTP} environment variable (if set).
 \item The list of individual batch jobs, in the form of pairs of
   absolute problem file names, with the first giving the problem
@@ -2411,13 +2818,13 @@ user requests are supported:
 \item \texttt{quit}: Terminates the program in a controlled manner.
 \item The last option specifies a theorem proving job. It optionally
   starts with a job name specifier of the form \texttt{job <ident>.}
-  and then specified a problem in TPTP-3 CNF/FOF syntax (optionally
+  and then specifies a problem in TPTP-3 CNF/FOF syntax (optionally
   using include statements). After the concluding \texttt{go.}, the
   specification will be parsed, combined with the background theory,
   and passed to the proving engine.
 \end{itemize}
 
-Figure~\ref{fig:lbtsession} shows an slightly shortened example of an
+Figure~\ref{fig:lbtsession} shows a slightly shortened example of an
 interactive session with \texttt{e\_ltb\_runner}.
 
 \begin{figure}
@@ -2425,68 +2832,68 @@ interactive session with \texttt{e\_ltb\_runner}.
   \footnotesize
 \begin{verbatim}
 > e_ltb_runner ../etc/LTBSampleInputI.txt --interactive
-# Parsing Axioms/CSR003+2.ax
-# Parsing Axioms/CSR003+5.ax
+% Parsing Axioms/CSR003+2.ax
+% Parsing Axioms/CSR003+5.ax
 
-# == WCT:    1s, Solved:    0/   0    ==
-# Enter job, 'help' or 'quit', followed by 'go.' on a line of its own:
+% == WCT:    1s, Solved:    0/   0    ==
+% Enter job, 'help' or 'quit', followed by 'go.' on a line of its own:
 help
 go.
-# Enter a job, 'help' or 'quit'. Finish any action with 'go.' on a line
-# of its own. A job consists of an optional job name specifier of the
-# form 'job <ident>.', followed by a specification of a first-order
-# problem in TPTP-3 syntax (including any combination of 'cnf', 'fof' and
-# 'include' statements. The system then tries to solve the specified
-# problem (including the constant background theory) and prints the
-# results of this attempt.
-# Enter job, 'help' or 'quit', followed by 'go.' on a line of its own:
+% Enter a job, 'help' or 'quit'. Finish any action with 'go.' on a line
+% of its own. A job consists of an optional job name specifier of the
+% form 'job <ident>.', followed by a specification of a first-order
+% problem in TPTP-3 syntax (including any combination of 'cnf', 'fof' and
+% 'include' statements. The system then tries to solve the specified
+% problem (including the constant background theory) and prints the
+% results of this attempt.
+% Enter job, 'help' or 'quit', followed by 'go.' on a line of its own:
 job test_job.
 include('CSR083+3.p').
 go.
 
-# Processing started for test_job
-# Filtering for Threshold(10000) (606)
-# Filtering for GSinE(CountFormulas, hypos, 6.000000, ...
-# Filtering for GSinE(CountFormulas, hypos, 1.200000, ...
+% Processing started for test_job
+% Filtering for Threshold(10000) (606)
+% Filtering for GSinE(CountFormulas, hypos, 6.000000, ...
+% Filtering for GSinE(CountFormulas, hypos, 1.200000, ...
 [...]
-# Filtering for GSinE(CountFormulas, nohypos, 6.000000, ...
-# No proof found by Threshold(10000)
-# SZS status Theorem for test_job
-# Solution found by GSinE(CountFormulas, nohypos, 1.200000, ...
-# Pid: 69178
-# Preprocessing time       : 0.012 s
-# SZS status Theorem
-# SZS answers Tuple [[s__Human]|_]
+% Filtering for GSinE(CountFormulas, nohypos, 6.000000, ...
+% No proof found by Threshold(10000)
+% SZS status Theorem for test_job
+% Solution found by GSinE(CountFormulas, nohypos, 1.200000, ...
+% Pid: 69178
+% Preprocessing time       : 0.012 s
+% SZS status Theorem
+% SZS answers Tuple [[s__Human]|_]
 
-# Proof found!
+% Proof found!
 
-# -------------------------------------------------
-# User time                : 0.009 s
-# System time              : 0.005 s
-# Total time               : 0.013 s
-# Maximum resident set size: 2457600 pages
-# Proof reconstruction starting
-# SZS output start CNFRefutation.
+% -------------------------------------------------
+% User time                : 0.009 s
+% System time              : 0.005 s
+% Total time               : 0.013 s
+% Maximum resident set size: 2457600 pages
+% Proof reconstruction starting
+% SZS output start CNFRefutation.
 [...]
-# SZS output end CNFRefutation
-# Proof reconstruction done
+% SZS output end CNFRefutation
+% Proof reconstruction done
 
-# Processing finished for test_job
+% Processing finished for test_job
 
-# Enter job, 'help' or 'quit', followed by 'go.' on a line of its own:
+% Enter job, 'help' or 'quit', followed by 'go.' on a line of its own:
 \end{verbatim}
-  \caption{Example of an interactive\texttt{e\_ltb\_runner} session
+  \caption{Example of an interactive \texttt{e\_ltb\_runner} session
     (slightly shortened)}
   \label{fig:lbtsession}
 \end{figure}
 
 \section{Specification pruning: \texttt{e\_axfilter}}
-\index{e\_axfilter|texttt}
+\index{e_axfilter@\texttt{e\_axfilter}}
 
 One of the problems of automated deduction is the handling of large
 specifications that contain a lot of axioms that are not relevant for
 the conjectures at hand. The irrelevant facts contribute to the size
-and growths of the search space, and hence make proof search much more
+and growth of the search space, and hence make proof search much more
 difficult.
 
 E provides a mechanism to apply (pruning) filters to
@@ -2518,23 +2925,23 @@ default, which consists of a set of reasonably orthogonal filters.
 \subsection{Filter algorithms}
 
 E currently implements two types of filters. The major filter type is
-a configurable variant of Kry\v{s}toff Hoder's SInE\index{SInE}
-algorithm~\cite{HV:CADE-2011} for pruning large specification. The
+a configurable variant of Kry\v{s}tof Hoder's SInE\index{SInE}
+algorithm~\cite{HV:CADE-2011} for pruning large specifications. The
 basic idea of this filter is to rate function- and predicate symbols
 by their rarity - the less often a symbol occurs in the specification,
 the more important any given formula or clause that handles the symbol
 is for the definition of that symbol. The algorithm starts by
-computing the \emph{D-relation} between clauses/formulas and
+computing the \emph{D-relation}\index{D-relation} between clauses/formulas and
 symbols. A clause/formula is in the \emph{D-relation} with the rarest
-symbols that occur in it. The exact details of "rarest" are
+symbols that occur in it. The exact details of ``rarest'' are
 configurable in a number of ways - see below.
 
 The selection algorithm starts with the conjectures (all
-clauses/formulas of TPTP type \texttt{conjecture}, and marks all
+clauses/formulas of TPTP type \texttt{conjecture}), and marks all
 symbols in them as active. It then proceeds to add all
 clauses/formulas that are in the D-relation with an active symbol. All
 other symbols in those new clauses are made active as well, and the
-process repeats until a fix point is reached or one of several other
+process repeats until a fixed point is reached or one of several other
 termination conditions is reached.
 
 The second kind of filter is a simple threshold filter. It will pass
@@ -2549,7 +2956,7 @@ tackled using a variety of filters. Such an approach is implemented by
 
 \subsection{Filter specification}
 
-The specification of a single filter follows the syntax show in
+The specification of a single filter follows the syntax shown in
 Figure~\ref{fig:axfilter}. For all optional names and values,
 reasonable defaults are provided automatically.
 
@@ -2560,15 +2967,15 @@ reasonable defaults are provided automatically.
 
 <sine-filter> ::=      GSinE '(' CountTerms|CountFormulas ','
                                  [hypos|nohypos] ','
-                                 [<benvolvence>]  ','
+                                 [<benevolence>]  ','
                                  [<generosity>]   ','
                                  [<rec-depth>]    ','
                                  [<set-size>]     ','
                                  [<set-fraction>]
                                  [ ',' addnosymb|ignorenosymb] ')'
-<threshold-filter> ::= Theshold '(' <threshold> ')'
+<threshold-filter> ::= Threshold '(' <threshold> ')'
 \end{verbatim}
-  \caption{Specification filter specification syntax}
+  \caption{Filter specification syntax}
   \label{fig:axfilter}
 \end{figure}
 
@@ -2606,7 +3013,7 @@ The parameters have the following type and meaning:
   pass the filter. E does not consider equality as a (normal) symbol,
   so clauses or formulas that only contain variables will never be
   selected by the standard SInE algorithm. This parameter adds them
-  explicitly. This is a rare occurence, so the effect is minor in
+  explicitly. This is a rare occurrence, so the effect is minor in
   either case.
 \end{itemize}
 
@@ -2615,7 +3022,7 @@ The parameters have the following type and meaning:
   \chapter{Acknowledgements}
 
   \index{Acknowledgements} Many people have helped shape E with
-  discussions and requests. They are to numerous to be listed here,
+  discussions and requests. They are too numerous to be listed here,
   but outstanding contributors include Robert Nieuwenhuis (who
   introduced me to literal selection), Geoff Sutcliffe (who always
   pushes for one more feature - or ten), Andrei Voronkov (for playing
@@ -2626,7 +3033,7 @@ The parameters have the following type and meaning:
   In addition to this moral support, Martin M\"ohrmann has done some
   cleanup and optimization of the code, Simon Cruanes has implemented
   the extension to many-sorted logic, and Petar Vukmirovic has added
-  support for higher order logic and other improvements.
+  support for higher-order logic and other improvements.
 
   Nik Sultana has overhauled the manual, fixing many of my errors and
   thus making space for new ones.
@@ -2642,8 +3049,7 @@ The parameters have the following type and meaning:
   to. Also, your version of E is severely outdated, and you should
   probably update to the current free version. If you are in doubt
   about which version of E you have, run \texttt{eprover -V} or
-  \texttt{eprover -h}\index{GPL}\index{GNU General Public
-    License}\index{LGPL}\index{GNU Lesser General Public License}.
+  \texttt{eprover -h}\index{GPL|see{GNU General Public License}}\index{GNU General Public License}\index{LGPL|see{GNU Lesser General Public License}}\index{GNU Lesser General Public License}.
 
   See the file COPYING in the main directory for the full text of the
   licenses.
@@ -2748,6 +3154,14 @@ Kry\v{s}tof Hoder and Andrei Voronkov.
 \newblock In Nikolaj Bj{\o}rner and Viorica Sofronie-Stokkermans, editors, {\em
   Proc.\ of the 23rd CADE, Wroclav, Poland}, volume 6803 of {\em LNAI}, pages
   299--314. Springer, 2011.
+
+\bibitem[JU16]{JU:CICM-2016}
+Jan Jakub{\r{u}}v and Josef Urban.
+\newblock {Extending E Prover with Similarity Based Clause Selection
+  Strategies}.
+\newblock In Michael Kohlhase, Moa Johansson, Bruce Miller, Leonardo de~Moura,
+  and Frank Tompa, editors, {\em Proc.\ 9th CICM, Bialystok, Poland}, volume
+  9791 of {\em LNAI}, pages 151--156. Springer, 2016.
 
 \bibitem[KMV11]{KMV:CADE-2011}
 Laura Kov{\'a}cs, Georg Moser, and Andrei Voronkov.
@@ -2896,13 +3310,13 @@ Geoff Sutcliffe, Mark Stickel, Stephan Schulz, and Josef Urban.
 \newblock {Answer Extraction for TPTP}.
 \newblock
   \url{http://www.cs.miami.edu/~tptp/TPTP/Proposals/AnswerExtraction.html}.
-\newblock (acccessed 2013-07-08).
+\newblock (accessed 2013-07-08).
 
 \bibitem[Sut09]{Sutcliffe:TPTP-WWW}
 G.~Sutcliffe.
 \newblock {The TPTP Web Site}.
 \newblock \url{http://www.tptp.org}, 2004--2009.
-\newblock (acccessed 2009-09-28).
+\newblock (accessed 2009-09-28).
 
 \bibitem[Tam97]{Tammet:JAR-97}
 T.~Tammet.

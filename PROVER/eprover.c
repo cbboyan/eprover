@@ -31,6 +31,7 @@
 #include <cte_simpletypes.h>
 #include <cco_scheduling.h>
 #include <e_version.h>
+#include "e_gitcommit.h"  /* Generated, only used here */
 #include <cte_lambda.h>
 #include <cco_ho_inferences.h>
 #include <che_new_autoschedule.h>
@@ -130,7 +131,6 @@ char  *outdesc = DEFAULT_OUTPUT_DESCRIPTOR,
 PStack_p          wfcb_definitions, hcb_definitions;
 pid_t              pid = 0;
 bool               auto_conf = false;
-double             clausification_time_part=0.02;
 
 FunctionProperties free_symb_prop = FPIgnoreProps;
 
@@ -476,6 +476,18 @@ static void print_proof_stats(ProverRun_p run)
                    BWRWMatchAttempts);
       CommentPrint(GlobalOut, " BW rewrite match successes           : %ld\n",
                    BWRWMatchSuccesses);
+      CommentPrint(GlobalOut, " PM unification attempts              : %ld\n",
+                   PMUnifAttempts);
+      CommentPrint(GlobalOut, " PM unification successes             : %ld\n",
+                   PMUnifSuccesses);
+      CommentPrint(GlobalOut, " Index nodes visited (unification)    : %ld\n",
+                   FPIndexUnifNodes);
+      CommentPrint(GlobalOut, " ...of these skipping subterms (NPDT) : %ld\n",
+                   FPIndexUnifSkipNodes);
+      CommentPrint(GlobalOut, " Index nodes visited (matching)       : %ld\n",
+                   FPIndexMatchNodes);
+      CommentPrint(GlobalOut, " ...of these skipping subterms (NPDT) : %ld\n",
+                   FPIndexMatchSkipNodes);
       CommentPrint(GlobalOut, " Condensation attempts                : %ld\n",
                    CondensationAttempts);
       CommentPrint(GlobalOut, " Condensation successes               : %ld\n",
@@ -503,6 +515,9 @@ static void print_proof_stats(ProverRun_p run)
          CommentPrint(GlobalOut, " Final shared term nodes              : %ld\n",
                       TBTermNodes(proofstate->terms));
       }
+      CHEAP_PERF_CTR_PRINT(GlobalOut, ClausificationTimer);
+      CHEAP_PERF_CTR_PRINT(GlobalOut, MiniScopeTimer);
+      CHEAP_PERF_CTR_PRINT(GlobalOut, SkolemTimer);
       PERF_CTR_PRINT(GlobalOut, MguTimer);
       PERF_CTR_PRINT(GlobalOut, SatTimer);
       PERF_CTR_PRINT(GlobalOut, ParamodTimer);
@@ -682,14 +697,14 @@ static bool select_preproc_strategy(int argc, char* argv[], ProverRun_p run)
       reapply_user_options(argc, argv);
    }
 
-//#ifndef NDEBUG
+#ifndef NDEBUG
    CommentPrint(stdout, " (lift_lambdas = %d, lambda_to_forall = %d,"
                 "unroll_only_formulas = %d, sine = %s)\n",
                 h_parms->lift_lambdas,
                 h_parms->lambda_to_forall,
                 h_parms->unroll_only_formulas,
                 h_parms->sine);
-//#endif
+#endif
    if(!strategy_io(h_parms, hcb_definitions))
    {
       run->retval = NO_ERROR;
@@ -765,6 +780,8 @@ static bool preprocess_problem(ProverRun_p run)
                              proofstate->terms,
                              proofstate->freshvars,
                              h_parms->miniscope_limit,
+                             h_parms->miniscope_mode,
+                             h_parms->skolem_mode,
                              h_parms->formula_def_limit,
                              h_parms->lift_lambdas,
                              h_parms->lambda_to_forall,
@@ -937,6 +954,7 @@ static void setup_search(ProverRun_p run)
                      proofcontrol->heuristic_parms.rw_bw_index_type,
                      "NoIndex",
                      "NoIndex",
+                     proofcontrol->heuristic_parms.rw_bw_legacy_depth,
                      proofcontrol->heuristic_parms.ext_rules_max_depth);
    //printf("Alive (1)!\n");
 
@@ -2177,6 +2195,7 @@ CLState_p process_options(int argc, char* argv[])
                        "--lpo-recursion-limit may lead to stack "
                        "overflows and segmentation faults.");
             }
+            break;
       case OPT_TO_RESTRICT_LIT_CMPS:
             h_parms->order_params.lit_cmp = LCNoCmp;
             break;
@@ -2384,6 +2403,9 @@ CLState_p process_options(int argc, char* argv[])
             check_fp_index_arg(arg, "--rw-bw-index");
             strcpy(h_parms->rw_bw_index_type, arg);
             break;
+      case OPT_RW_BW_LEGACY_DEPTH:
+            h_parms->rw_bw_legacy_depth = CLStateGetBoolArg(handle, arg);
+            break;
       case OPT_PM_FROM_INDEX:
             check_fp_index_arg(arg, "--pm-from-index");
             strcpy(h_parms->pm_from_index_type, arg);
@@ -2443,6 +2465,34 @@ CLState_p process_options(int argc, char* argv[])
       case OPT_MINISCOPE_LIMIT:
             h_parms->miniscope_limit =
                CLStateGetIntArgCheckRange(handle, arg, 0, LONG_MAX);
+            break;
+      case OPT_MINISCOPE_MODE:
+            tmp = StringIndex(arg, MiniScopeModeNames);
+            if(tmp < 0)
+            {
+               DStr_p err = DStrAlloc();
+               DStrAppendStr(err,
+                             "Wrong argument to option --miniscope. "
+                             "Possible values: ");
+               DStrAppendStrArray(err, MiniScopeModeNames, ", ");
+               Error(DStrView(err), USAGE_ERROR);
+               DStrFree(err);
+            }
+            h_parms->miniscope_mode = tmp;
+            break;
+      case OPT_SKOLEM_MODE:
+            tmp = StringIndex(arg, SkolemModeNames);
+            if(tmp < 0)
+            {
+               DStr_p err = DStrAlloc();
+               DStrAppendStr(err,
+                             "Wrong argument to option --skolemization. "
+                             "Possible values: ");
+               DStrAppendStrArray(err, SkolemModeNames, ", ");
+               Error(DStrView(err), USAGE_ERROR);
+               DStrFree(err);
+            }
+            h_parms->skolem_mode = tmp;
             break;
       case OPT_PRINT_TYPES:
             TermPrintTypes = true;
@@ -2653,9 +2703,6 @@ CLState_p process_options(int argc, char* argv[])
                      USAGE_ERROR);
             }
             break;
-      case OPT_CNF_TIMEOUT_PORTION:
-            clausification_time_part =
-               CLStateGetIntArgCheckRange(handle, arg, 1, 99) / (double) 100;
       case OPT_PREINSTANTIATE_INDUCTION:
             h_parms->preinstantiate_induction = CLStateGetBoolArg(handle, arg);
             break;
@@ -2689,7 +2736,7 @@ E " VERSION " \"" E_NICKNAME "\"\n\
 \n\
 Usage: " NAME " [options] [files]\n\
 \n\
-Read a set of first-order (or, in the -ho-version, higher-order)\n\
+Read a set of first-order (or, with eprover-ho, higher-order)\n\
 clauses and formulae and try to prove the conjecture (if given)\n\
 or show the set unsatisfiable.\n\
 \n");

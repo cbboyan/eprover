@@ -177,8 +177,9 @@ EGPCtrl_p EGPCtrlCreate(char *name, int cores, rlim_t cpu_limit)
       signal(SIGTERM, SIG_DFL);
       /* If the parent closes the pipe (see EGPCtrlCleanup()), writes
          fail with EPIPE, and the child can still terminate its own
-         subprocesses before it exits. */
-      signal(SIGPIPE, SIG_IGN);
+         subprocesses before it exits. The handler only records the
+         broken pipe, so that OutClose() does not report it. */
+      signal(SIGPIPE, ESigPipeHandler);
       dup2(pipefd[1], STDOUT_FILENO);
       close(pipefd[0]);
       close(pipefd[1]);
@@ -482,17 +483,17 @@ EGPCtrl_p EGPCtrlSetGetResult(EGPCtrlSet_p set)
 
    maxfd = EGPCtrlSetFDSet(set, &readfds);
 
-   //ELog("Before select (TERM: %d)\n", SigTermCaught);
+   //ELog("Before select (TERM: %d)", SigTermCaught);
    sel_success = select(maxfd+1, &readfds, &writefds, &errorfds, &waittime);
-   //ELog("After select (TERM: %d)\n", SigTermCaught);
+   //ELog("After select (TERM: %d)", SigTermCaught);
    if(sel_success !=-1)
    {
       for(i=0; i<= maxfd && !res; i++)
       {
-         //ELog("Loop %d\n", i);
+         //ELog("Loop %d", i);
          if(FD_ISSET(i, &readfds))
          {
-            //ELog("Readable:\n", i);
+            //ELog("Readable:", i);
             handle = EGPCtrlSetFindProc(set, i);
             eof = EGPCtrlGetResult(handle, set->buffer, EGPCTRL_BUFSIZE);
             if(eof)
@@ -521,7 +522,7 @@ EGPCtrl_p EGPCtrlSetGetResult(EGPCtrlSet_p set)
          }
       }
    }
-   //ELog("After Loop (TERM: %d)\n", SigTermCaught);
+   //ELog("After Loop (TERM: %d)", SigTermCaught);
    return res;
 }
 

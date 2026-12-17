@@ -355,7 +355,7 @@ void set_proof_object(Clause_p new_clause, Clause_p orig_clause, Clause_p parent
    new_clause->proof_depth =
       MAX(PROOF_DEPTH(orig_clause), PROOF_DEPTH(parent2)) + depth_incr;
    new_clause->proof_size =
-      PROOF_SIZE(orig_clause) + PROOF_SIZE(parent2) + 1;
+      ProofSizeInf(PROOF_SIZE(orig_clause), PROOF_SIZE(parent2));
    ClauseSetTPTPType(new_clause, ClauseQueryTPTPType(orig_clause));
    ClauseSetProp(new_clause, ClauseGiveProps(orig_clause, CPIsSOS));
    // TODO: Clause documentation is not implemented at the moment.
@@ -523,6 +523,30 @@ Term_p apply_pattern_vars(TB_p bank, Term_p head, Term_p appvar)
       PStackFree(hd_args);
    }
    return res;
+}
+
+/*-----------------------------------------------------------------------
+//
+// Function: poly_binary_lambda()
+//
+//   Return the term ^[X:ty, Y:ty]: f(X, Y) for a polymorphic binary
+//   predicate symbol f ($eq or $neq).
+//
+// Global Variables: -
+//
+// Side Effects    : Memory operations
+//
+/----------------------------------------------------------------------*/
+
+static Term_p poly_binary_lambda(TB_p bank, FunCode f, Type_p ty)
+{
+   Term_p matrix = TermTopAlloc(f, 2);
+   matrix->args[0] = TBRequestDBVar(bank, ty, 1);
+   matrix->args[1] = TBRequestDBVar(bank, ty, 0);
+   matrix->type = bank->sig->type_bank->bool_type;
+   matrix = TBTermTopInsert(bank, matrix);
+
+   return CloseWithDBVar(ty, CloseWithDBVar(ty, matrix));
 }
 
 /*-----------------------------------------------------------------------
@@ -895,18 +919,29 @@ int prim_enum_var(ClauseSet_p store, Clause_p cl, PrimEnumMode mode, Term_p app_
          if(var_ty->arity == 3 &&
             var_ty->args[0] == var_ty->args[1] && TypeIsBool(var_ty->args[2]))
          {
-            FunCode pos_code =
-               TypeIsBool(var_ty->args[0]) ? sig->equiv_code : sig->eqn_code;
-            Term_p eqn_matrix = TermTopAlloc(pos_code, 0);
-            eqn_matrix->type = var_ty;
-            FunCode neg_code =
-               TypeIsBool(var_ty->args[0]) ? sig->xor_code : sig->neqn_code;
-            Term_p neqn_matrix = TermTopAlloc(neg_code, 0);
-            neqn_matrix->type = var_ty;
+            Term_p eqn_matrix, neqn_matrix;
+            if(TypeIsBool(var_ty->args[0]))
+            {
+               eqn_matrix = TermTopAlloc(sig->equiv_code, 0);
+               eqn_matrix->type = var_ty;
+               eqn_matrix = TBTermTopInsert(bank, eqn_matrix);
+               neqn_matrix = TermTopAlloc(sig->xor_code, 0);
+               neqn_matrix->type = var_ty;
+               neqn_matrix = TBTermTopInsert(bank, neqn_matrix);
+            }
+            else
+            {
+               // $eq and $neq are polymorphic, so they never occur
+               // without arguments
+               eqn_matrix = poly_binary_lambda(bank, sig->eqn_code,
+                                               var_ty->args[0]);
+               neqn_matrix = poly_binary_lambda(bank, sig->neqn_code,
+                                                var_ty->args[0]);
+            }
             mk_prim_enum_inst(store, cl, app_var->args[0],
-                              TBTermTopInsert(bank, eqn_matrix), step_archive);
+                              eqn_matrix, step_archive);
             mk_prim_enum_inst(store, cl, app_var->args[0],
-                              TBTermTopInsert(bank, neqn_matrix), step_archive);
+                              neqn_matrix, step_archive);
             generated_cls += 2;
          }
          if(var_ty->arity == 2 &&
@@ -1095,7 +1130,7 @@ void do_ext_eq_fact(ClausePos_p main_pos, ClausePos_p partner_pos,
       EqnListRemoveDuplicates(new_cl_lits);
       EqnListLambdaNormalize(new_cl_lits);
       Clause_p res = ClauseAlloc(new_cl_lits);
-      res->proof_size = main_pos->clause->proof_size + 1;
+      res->proof_size = ProofSizeInf(main_pos->clause->proof_size, 0);
       res->proof_depth = main_pos->clause->proof_depth + 1;
       ClauseSetProp(res, (ClauseGiveProps(main_pos->clause, CPIsSOS)));
       ClausePushDerivation(res, DCExtEqFact, main_pos->clause);
@@ -1207,7 +1242,7 @@ void do_ext_sup(ClausePos_p from_pos, ClausePos_p into_pos, ClauseSet_p store,
 
       EqnListLambdaNormalize(condition);
       Clause_p res = ClauseAlloc(condition);
-      res->proof_size = into_pos->clause->proof_size + from_pos->clause->proof_size + 1;
+      res->proof_size = ProofSizeInf(into_pos->clause->proof_size, from_pos->clause->proof_size);
       res->proof_depth = MAX(into_pos->clause->proof_depth, from_pos->clause->proof_depth) + 1;
 
       ClauseSetProp(res, (ClauseGiveProps(into_pos->clause, CPIsSOS) |
@@ -1546,6 +1581,27 @@ FunCode mk_new_choice(TB_p bank, ClauseSet_p archive, IntMap_p choice_syms, Type
 
 /*-----------------------------------------------------------------------
 //
+// Function: can_drop_last_arg()
+//
+//   Return true if the last argument of s can be dropped. A
+//   polymorphic symbol ($eq, $neq, ...) keeps at least one argument:
+//   without arguments, its type is not determined by its f_code, and
+//   matching and unification would confuse its instances.
+//
+// Global Variables: -
+//
+// Side Effects    : -
+//
+/----------------------------------------------------------------------*/
+
+static bool can_drop_last_arg(Sig_p sig, Term_p s)
+{
+   return s->arity &&
+      !(s->arity == 1 && !TermIsAnyVar(s) && SigIsPolymorphic(sig, s->f_code));
+}
+
+/*-----------------------------------------------------------------------
+//
 // Function: term_drop_last_arg()
 //
 //   Removes the last argument of a term. Assumes there is at least
@@ -1808,7 +1864,8 @@ void ComputePosExt(ProofState_p state, ProofControl_p control, Clause_p clause)
       {
          Term_p lhs = lit->lterm, rhs = lit->rterm;
 
-         while (lhs->arity && rhs->arity &&
+         while (can_drop_last_arg(state->signature, lhs) &&
+                can_drop_last_arg(state->signature, rhs) &&
                 !TermIsLambda(lhs) && !TermIsLambda(rhs) &&
                 lhs->args[lhs->arity - 1] == rhs->args[rhs->arity - 1] &&
                 TermIsFreeVar(lhs->args[lhs->arity - 1]))
@@ -2096,7 +2153,9 @@ bool NormalizeEquations(Clause_p cl, ClauseSet_p step_archive)
 /----------------------------------------------------------------------*/
 #define DEFAULT_RENAMING_LIMIT 24
 bool ImmediateClausification(Clause_p cl, ClauseSet_p store, ClauseSet_p archive,
-                             VarBank_p fresh_vars, bool fool_unroll,
+                             VarBank_p fresh_vars,
+                             MiniScopeMode miniscope_mode,
+                             SkolemMode skolem_mode, bool fool_unroll,
                              ClauseSet_p step_archive)
 {
    bool clausified = false;
@@ -2131,7 +2190,8 @@ bool ImmediateClausification(Clause_p cl, ClauseSet_p store, ClauseSet_p archive
             DBGTermCheckUnownedSubterm(stdout,
                                        handle->tformula,
                                        "ImmediateClausification");
-            WFormulaCNF2(handle, res_set, bank, fresh_vars, 100, fool_unroll,
+            WFormulaCNF2(handle, res_set, bank, fresh_vars, 100,
+                         miniscope_mode, skolem_mode, fool_unroll,
                          archive, step_archive);
             // low miniscope limit for efficiency
             WFormulaFree(handle);

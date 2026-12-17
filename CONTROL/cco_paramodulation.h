@@ -38,6 +38,9 @@
 /*                Exported Functions and Variables                     */
 /*---------------------------------------------------------------------*/
 
+extern unsigned long PMUnifAttempts;
+extern unsigned long PMUnifSuccesses;
+
 
 long ComputeClauseClauseParamodulants(OCB_p ocb, Clause_p
                                       clause, Clause_p parent_alias,
@@ -64,12 +67,6 @@ long ComputeFromParamodulants(ParamodInfo_p pminfo,
                               Clause_p clause,
                               OverlapIndex_p from_index,
                               ClauseSet_p store);
-
-long ComputeFromSimParamodulants(ParamodInfo_p pminfo,
-                                 ParamodulationType type,
-                                 Clause_p clause,
-                                 OverlapIndex_p from_index,
-                                 ClauseSet_p store);
 
 long ComputeAllParamodulantsIndexed(OCB_p ocb,
                                     VarBank_p freshvars,

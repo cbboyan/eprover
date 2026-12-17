@@ -1184,7 +1184,6 @@ Term_p TermParse(Scanner_p in, Sig_p sig, VarBank_p vars)
    DStr_p        id;
    FuncSymbType id_type;
    DStr_p        source_name;
-   Type_p        type;
    long          line, column;
    StreamType    type_stream;
 
@@ -1202,18 +1201,9 @@ Term_p TermParse(Scanner_p in, Sig_p sig, VarBank_p vars)
 
       if((id_type = TermParseOperator(in, id))==FSIdentVar)
       {
-         /* A variable may be annotated with a type */
-         if(TestInpTok(in, Colon))
-         {
-            AcceptInpTok(in, Colon);
-            type = TypeBankParseType(in, vars->sort_table);
-            handle = VarBankExtNameAssertAllocSort(vars,
-                                                   DStrView(id), type);
-         }
-         else
-         {
-            handle = VarBankExtNameAssertAlloc(vars, DStrView(id));
-         }
+         /* Variables are typed in their binders (or get the default
+            type), never inside terms (as in TPTP) */
+         handle = VarBankExtNameAssertAlloc(vars, DStrView(id));
       }
       else
       {
@@ -1473,14 +1463,21 @@ bool TermStructEqualNoDeref(Term_p t1, Term_p t2)
       // in HO case, it is posible for term
       // to have same head but different arities.
       // in that case the type must be different.
-      assert(problemType == PROBLEM_HO);
-      assert(TermIsPhonyApp(t1) || TermIsDBVar(t1) ||  TermIsLambda(t1) || t1->arity != t2->arity);
+      // $ite and $let are polymorphic also in FO.
+      assert(problemType == PROBLEM_HO || TermIsPolyFOOL(t1));
+      assert(TermIsPolyFOOL(t1) || TermIsPhonyApp(t1) || TermIsDBVar(t1) ||  TermIsLambda(t1) || t1->arity != t2->arity);
+      return false;
+   }
+   if(t1->arity != t2->arity)
+   {
+      /* $let has a variable arity */
+      assert(problemType == PROBLEM_HO || TermIsPolyFOOL(t1));
       return false;
    }
 
    //old asserts
-   assert(problemType == PROBLEM_HO || t1->type == t2->type);
-   assert(problemType == PROBLEM_HO || t1->arity == t2->arity);
+   assert(problemType == PROBLEM_HO || TermIsPolyFOOL(t1) ||
+          t1->type == t2->type);
 
    for(int i=0; i<t1->arity; i++)
    {
@@ -1591,14 +1588,21 @@ bool TermStructEqualDeref(Term_p t1, Term_p t2, DerefType deref_1, DerefType der
       // in HO case, it is posible for term
       // to have same head but different arities.
       // in that case the type must be different.
-      assert(problemType == PROBLEM_HO);
-      assert(TermIsPhonyApp(t1) || TermIsLambda(t1) || t1->arity != t2->arity);
+      // $ite and $let are polymorphic also in FO.
+      assert(problemType == PROBLEM_HO || TermIsPolyFOOL(t1));
+      assert(TermIsPolyFOOL(t1) || TermIsPhonyApp(t1) || TermIsLambda(t1) || t1->arity != t2->arity);
+      return false;
+   }
+   if(t1->arity != t2->arity)
+   {
+      /* $let has a variable arity */
+      assert(problemType == PROBLEM_HO || TermIsPolyFOOL(t1));
       return false;
    }
 
    //old asserts
-   assert(problemType == PROBLEM_HO || t1->type == t2->type);
-   assert(problemType == PROBLEM_HO || t1->arity == t2->arity);
+   assert(problemType == PROBLEM_HO || TermIsPolyFOOL(t1) ||
+          t1->type == t2->type);
    for(int i=TermIsLambda(t1) ? 1 : 0; i<t1->arity; i++)
    {
       if(!TermStructEqualDeref(t1->args[i], t2->args[i],
@@ -2907,33 +2911,30 @@ long TermAddFunOcc(Term_p term, PDArray_p f_occur, PStack_p res_stack)
 //
 // Function: TermArrayNoDuplicates()
 //
-//   Checks if there are no duplicates in the
+//   Return true if the size terms in args are pairwise different
+//   (as pointers, i.e. as shared terms). Quadratic, which is fine
+//   for the short argument lists of applied variables it is used
+//   for.
 //
 // Global Variables: -
 //
-// Side Effects    : Changes stack
+// Side Effects    : -
 //
 /----------------------------------------------------------------------*/
 
 bool TermArrayNoDuplicates(Term_p* args, long size)
 {
-   if (size <= 1)
+   for(long i=1; i<size; i++)
    {
-      return true;
-   }
-   else
-   {
-      Term_p copy[size];
-      memcpy(copy, args, sizeof(Term_p)*size);
-      qsort(copy, size, sizeof(Term_p), PCmpFun);
-      bool unique = true;
-      for(long i=1; i<size && unique; i++)
+      for(long j=0; j<i; j++)
       {
-         unique = args[i] != args[i-1];
+         if(args[i] == args[j])
+         {
+            return false;
+         }
       }
-      return unique;
    }
-
+   return true;
 }
 
 

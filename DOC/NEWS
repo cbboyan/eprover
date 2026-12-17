@@ -1,7 +1,44 @@
 This history describes the major differences between versions of the E
 equational theorem prover.
 
-Version 3.2.5 -> 3.5.X Countess Grey
+Version 3.5 -> 3.6 Singell
+
+- New bottom-up miniscoping algorithm, now the default. It is much
+  faster on formulas with many nested quantifiers and removes vacuous
+  quantifiers (smaller Skolem terms). The old algorithm is still
+  available with --miniscope=classic. The default --miniscope-limit is
+  now effectively unlimited.
+- Inner Skolemization (--skolemization=inner, strategy field
+  skolem_mode): Skolem terms only take the variables the existential
+  subformula depends on. The default is still outer Skolemization.
+- Faster clausification: finding the free variables of a formula no
+  longer touches every variable ever created (this was quadratic on
+  large problems).
+- Clausification removes $true/$false left over from FOOL processing
+  (smaller CNF for some TFF/THF problems).
+- Much faster Skolemization with proof objects (one step per
+  existential quantifier): each step now only rebuilds the parts of
+  the formula that contain the variable.
+- New build option -DINSTRUMENT_CHEAP_PERF_CTR: --print-statistics
+  reports clausification, miniscoping and Skolemization times, without
+  the search slowdown of -DINSTRUMENT_PERF_CTR (which includes them).
+- Higher-order runs are now reproducible: clause sorting and Boolean
+  simplification no longer depend on memory addresses.
+- Fixed crashes with some user-defined strategies: very large
+  priorities (e.g. ByDerivationSize, as derivation sizes could
+  overflow) corrupted the clause queues, and without
+  enable_given_forward_simpl, clauses were not prepared for
+  subsumption.
+- New clause weight function ConjectureRelativeGDWeight(): it is
+  ConjectureRelativeSymbolWeight() with the goal term rule of
+  GDWeight(), and weights are not rounded. A parameter selects how
+  equality and $true are counted, so ConjectureRelativeSymbolWeight(),
+  GDWeight(), Refinedweight() and Clauseweight() are special cases
+  (giving the same search).
+- Fixed the higher-order pattern test: applied variables with a
+  repeated bound variable argument are no longer treated as patterns.
+
+Version 3.2.5 -> 3.5 Countess Grey
 
 - Some beautification
 - Debugged problems with axiom filtering
@@ -42,6 +79,65 @@ Version 3.2.5 -> 3.5.X Countess Grey
   (PROVER/e_gitcommit.h is generated and no longer under version
   control), so it is always that of the commit the binary was built
   from, with "-dirty" appended for builds from a modified tree.
+  Local changes to Makefile.vars, development_tools/ and PYTHON/ do
+  not count as modifications, and a new id only recompiles eprover.o.
+- Fixed an unsoundness in clause splitting: split literals were not
+  reliably recognized (wrong value of the EPIsSplitLit flag), so
+  definition clauses could be split again. With split_fresh_defs
+  false, the split-off part reused its own definition, which lost the
+  definition and could give a wrong "Satisfiable" (e.g. SET825-2).
+  With fresh definitions, definition clauses were split repeatedly.
+- Fixed incompleteness of clause splitting with the literal comparison
+  LCTFOEqMin (lit_cmp 3). Split predicates (other than those of the
+  eground variant) were not marked as such, and EqMin ranked split
+  literals above equational literals, so the split clauses were
+  bigger than the original clause and could block inferences. This
+  could give a wrong "Satisfiable" (e.g. SET825-2, SWV296-2). Split
+  literals are now marked and compared like equational literals.
+  As a side effect, SelectNewComplexAHPNS now really avoids selecting
+  split literals.
+- Fixed a crash with --pm-from-index=NoIndex (pm_from_index_type
+  NoIndex) and an indexed --pm-into-index. As documented, "NoIndex"
+  for either paramodulation index now disables paramodulation
+  indexing altogether.
+- Fixed an unsoundness in predicate elimination with gate recognition
+  (--pred-elim-recognize-gates): the check that all resolvents between
+  gate clauses are tautologies only tested the first pair, so a
+  predicate could wrongly be treated as a gate and needed resolvents
+  were dropped. This could give a wrong "Satisfiable". Also fixed
+  memory leaks in predicate elimination and in the tautology check.
+- Simplified the build system: a single Makefile that works with any
+  POSIX make. ./configure writes config.mk (Makefile.vars is no longer
+  modified) and has a new option --debug. After reconfiguring, make
+  rebuilds what is needed. SIMPLE_APPS and EXTERNAL are built with
+  "make extras".
+- Fixed a rare segmentation fault in rewriting (with or without proof
+  objects). The rewrite steps of a clause were reconstructed afterwards
+  from the cached rewrite links of its terms, but a link can since have
+  been replaced by one to a different normal form. The steps are now
+  recorded while they are done.
+- Minor fixes: constants no longer get KBO weight 0 from some weight
+  generators (changes strategies sh2 and sh2lt slightly). In TFF, an
+  untyped quantified variable no longer inherits the type of an
+  earlier variable with the same name (type errors on e.g. SWX216+1).
+  --lpo-recursion-limit no longer also disables literal comparisons.
+  --memory-limit now also limits the address space (RLIMIT_AS), as
+  originally intended.
+  The seeds of RandomWeight now take effect.
+  ClauseLMaxWeight no longer assigns weight 0 to every clause, and
+  GDWeight no longer swaps fweight and vweight for conjecture terms.
+  Condensing is now complete; it missed some condensations before.
+  eground now honours --miniscope-limit.
+  The size limit for miniscoping is now computed correctly.
+  e_ltb_runner and e_deduction_server can run eprover again.
+  e_deduction_server --wtc-limit now sets the time limit per job, and
+  e_server --tptp-in now selects TPTP-2 input.
+  The help texts of all programs were corrected.
+  $ite and $let are now also supported in TFF terms.
+  Clearer error messages for unsupported polymorphism and datatypes.
+  Contextual simplify-reflect now uses plain (set) subsumption and
+  applies in more cases.
+  Fixed an intermittent crash in PicoSAT during SAT checks.
 - Skolemization is now documented as one step per eliminated
   existential quantifier in proof objects, each with its own
   intermediate formula, the new Skolem symbol
@@ -61,11 +157,6 @@ Version 3.2.5 -> 3.5.X Countess Grey
   conjunction of the pairwise disequations (inference
   expand_distinct, which was misspelled as epxand_distinct). $distinct
   is still not supported in clauses (cnf).
-- Runs of eprover-ho are now reproducible, too: the ExtSup inference
-  and the variable alternatives of the discrimination trees
-  (demodulation, prefix weight, tf-idf weight) no longer depend on
-  object addresses. This changes the search order on some FO and HO
-  problems.
 - The conjecture term weights (ConjectureTermPrefixWeight,
   ConjectureTermTfIdfWeight and the related term normalization and
   generalization) now work with typed and HO terms: variables are
@@ -80,7 +171,8 @@ Version 3.2.5 -> 3.5.X Countess Grey
 - Fixed a hang in scheduling mode: after a result was found, eprover
   could wait forever for a strategy process that was blocked writing
   its (large) output into the pipe to the parent. The parent now
-  closes the pipe before it terminates the process.
+  closes the pipe before it terminates the process. A strategy process
+  that finds its pipe closed exits without an error message.
 - Fixed a crash of ConjectureStrucDistanceWeight on HO problems: it
   compared the arguments of terms with the same head but different
   numbers of arguments (partial applications) pairwise, reading past
@@ -98,7 +190,7 @@ Version 3.2.5 -> 3.5.X Countess Grey
 - ConjectureRelativeTermWeight is much faster: it no longer copies
   conjecture frequencies to the subterms of every evaluated term
   (these were never looked up). Results are unchanged.
-- THF: $ite is now also accepted in application syntax,
+- THF: $ite is now also accepted in applicative syntax,
   $ite @ c @ t @ e (as used by TPTP since v8.1.1), optionally applied
   to further arguments. Partial applications of $ite are rejected
   with a syntax error.
@@ -107,6 +199,44 @@ Version 3.2.5 -> 3.5.X Countess Grey
   (^[F]: F @ a) @ $ite(c, f, g)), the arguments were dropped (giving
   p @ f instead of p @ (f @ a)). Lifting an applied $ite inserted
   non-normal terms (only visible as an assertion in debug builds).
+- Fixed the backward-rewriting index (FP7 etc.), which since 2022 only
+  held terms up to depth 1, so clauses rewritable deeper were missed.
+  Fixed the choice of the minimal constant for unbound RHS variables
+  in demodulation. Non-indexed plain paramodulation (NoIndex) missed
+  some inferences and performed some unnecessary ones.
+  The new option --rw-bw-legacy-depth (strategy parameter
+  rw_bw_legacy_depth) restricts backward rewriting to literal sides
+  and their arguments, as with the buggy index before 3.5. The
+  built-in strategies were tuned with that restriction and enable it,
+  so automatic modes behave as before; default mode and user
+  strategies rewrite all subterms. This option will likely be removed
+  when strategies are retuned.
+- Backward rewriting now gives the same search for every
+  rw_bw_index_type, including NoIndex (which is slower).
+- The term bank hash table now grows with the number of terms (it had
+  a fixed size of 32768 buckets). Search results are unchanged, but
+  problems with large term banks run up to 40% faster.
+- Paramodulation partners and backward-rewriting candidates are now
+  processed in order of their term numbers, so the search no longer
+  depends on the choice of fingerprint index (pm_from_index_type,
+  pm_into_index_type, rw_bw_index_type). --print-statistics reports
+  paramodulation unification attempts and successes.
+- Fixed an incompleteness with --strong-rw-inst (strategy
+  parameter rewrite_strong_rhs_inst): an unorientable equation could
+  rewrite a variant of its own side, and later rewrite and delete
+  itself through the cached rewrite link. This could give a wrong
+  "Satisfiable" (e.g. GRP068-1).
+- Fixed crashes and type errors in the higher-order prover (3.5.14):
+  de Bruijn variables were mistaken for symbols in formula
+  simplification and definition unfolding, and eta-reduction,
+  positive extensionality, primitive enumeration and HO definition
+  unfolding could produce polymorphic symbols such as $eq without
+  arguments.
+- Fixed a soundness bug in higher-order pattern unification of
+  F s1..sn = F t1..tn (3.5.15): the unifier kept the wrong argument
+  positions (reported by Christoph Benzmueller).
+- Fixed a rare deadlock when the CPU time limit was reached
+  (3.5.16).
 
 Version 3.1.0 -> 3.2.5 Puttabong Moondrop
 
@@ -667,7 +797,7 @@ Version 0.6 --> 0.61 North Tukvar
 + New auto mode once more
 + Fixed minor bug in RR-literal selection functions
 
-Version 0.6 (prerelease) --> 0.6 (Kanchanjangha)
+Version 0.6 (prerelease) --> 0.6 (Kanchenjunga)
 
 + Updated (some) documentation, in particular the help texts of the
   programs.

@@ -127,16 +127,14 @@ void ESignalHandler(int mysignal)
             ESignalSetup(SIGXCPU); /* Reenable signal handler */
             return;
          }
-         if(SilentTimeOut)
-         {
-            exit(CPU_LIMIT_ERROR);
-         }
-         else
+         if(!SilentTimeOut)
          {
             WriteStr(GlobalOutFD, "\n"COMCHARRAW" Failure: Resource limit exceeded (time)\n");
             TSTPOUTFD(GlobalOutFD, "ResourceOut");
-            Error("CPU time limit exceeded, terminating", CPU_LIMIT_ERROR);
+            WriteStr(STDERR_FILENO, ProgName);
+            WriteStr(STDERR_FILENO, ": CPU time limit exceeded, terminating\n");
          }
+         _exit(CPU_LIMIT_ERROR);
          break;
    case SIGTERM:
    case SIGINT:
@@ -176,6 +174,29 @@ void ESigTermSchedHandler(int mysignal)
    {
       SigTermCaught++;
       signal(SIGTERM, SIG_DFL);
+   }
+}
+
+
+/*-----------------------------------------------------------------------
+//
+// Function: ESigPipeHandler()
+//
+//   Record a caught SIGPIPE. The failed write then returns EPIPE,
+//   and the process continues, so that it can still terminate its
+//   own subprocesses.
+//
+// Global Variables: OutPipeBroken
+//
+// Side Effects    : Sets OutPipeBroken
+//
+/----------------------------------------------------------------------*/
+
+void ESigPipeHandler(int mysignal)
+{
+   if(mysignal == SIGPIPE)
+   {
+      OutPipeBroken = 1;
    }
 }
 

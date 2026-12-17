@@ -104,19 +104,19 @@ OptCell opts[] =
     0, "variants27",
     NoArg,  NULL,
     "Handle different variants for each problem base name as required for "
-    "CASC-27. This is very specific hack."},
+    "CASC-27. This is a very specific hack."},
 
    {OPT_VARIANTS28,
     0, "variants28",
     NoArg,  NULL,
     "Handle different variants for each problem base name as required for "
-    "CASC-28 (without higher-order support). This is very specific hack. "},
+    "CASC-28 (without higher-order support). This is a very specific hack."},
 
    {OPT_VARIANTS28_HO,
     0, "variants28-ho",
     NoArg,  NULL,
     "Handle different variants for each problem base name as required for "
-    "CASC-28, including the TH0-variant. This is very specific hack. Note "
+    "CASC-28, including the TH0-variant. This is a very specific hack. Note "
     "that this requires eprover-ho for the third variant."},
 
    {OPT_VARIANTS28_25,
@@ -138,31 +138,28 @@ OptCell opts[] =
     'i', "interactive",
     NoArg, NULL,
     "For each batch file, enter interactive mode after processing "
-    "batch the batch problems. Interactive mode allows the processing "
-    "of additional jobs with respect to the loaded axioms set. Jobs "
-    "are entered via stdin and print to stdout."},
+    "the batch problems. Interactive mode allows the processing "
+    "of additional jobs with respect to the loaded axiom set. Jobs "
+    "are read from stdin, and the results are printed to stdout."},
 
    {OPT_SILENT,
     's', "silent",
     NoArg, NULL,
-    "Equivalent to --output-level=0."},
+    "Accepted for compatibility with the other E tools. Has no effect,"
+    " see --output-level."},
 
    {OPT_OUTPUTLEVEL,
     'l', "output-level",
     ReqArg, NULL,
-    "Select an output level, greater values imply more verbose "
-    "output. Level 0 produces "
-    "nearly no output, level 1 will output each clause as it is "
-    "processed, level 2 will output generating inferences, "
-    "level 3 will give a full protocol including rewrite steps and "
-    "level 4 will include some internal clause renamings. Levels >= 2"
-    " also imply PCL2 or TSTP formats (which can be post-processed"
-    " with suitable tools)."},
+    "Accepted for compatibility with the other E tools. Has no effect:"
+    " the proof attempts run in separate eprover processes, which"
+    " always produce minimal output and print a proof object."},
 
    {OPT_GLOBAL_WTCLIMIT,
     'w', "wtc-limit",
     ReqArg, NULL,
-    "Set the global wall-clock limit for each batch (if any)."},
+    "Set the overall wall-clock limit (in seconds) for each batch "
+    "that does not set one itself."},
 
    {OPT_NOOPT,
     '\0', NULL,

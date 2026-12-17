@@ -412,6 +412,147 @@ static bool check_subsumption_possibility(Clause_p subsumer, Clause_p
 
 /*-----------------------------------------------------------------------
 //
+// Function: subsume_lit_check()
+//
+//   Cheap necessary conditions (also used in eqn_list_rec_subsume())
+//   for target to be an instance of pattern: both literals are in the
+//   same class (sign, equational or not, predicate symbol), an
+//   instance is never lighter than its pattern, and an instance of
+//   an oriented equation is oriented. The literals of the target
+//   clause are sorted with ClauseSubsumeOrderSortLits() (by class,
+//   then by decreasing weight), so the search can stop at the first
+//   target of a later class or of the same class but lighter than
+//   pattern.
+//
+//   Return SubsumeLitTry if target has to be tried, SubsumeLitSkip
+//   if it can be skipped, and SubsumeLitStop if no later target can
+//   match either.
+//
+// Global Variables: -
+//
+// Side Effects    : -
+//
+/----------------------------------------------------------------------*/
+
+typedef enum
+{
+   SubsumeLitTry,
+   SubsumeLitSkip,
+   SubsumeLitStop
+}SubsumeLitRes;
+
+static SubsumeLitRes subsume_lit_check(Eqn_p pattern, Eqn_p target)
+{
+   int cmpres = EqnSubsumeQOrderCompare(target, pattern);
+
+   if(cmpres < 0)
+   {
+      return SubsumeLitStop;
+   }
+   if(cmpres > 0)
+   {
+      return SubsumeLitSkip;
+   }
+   if(EqnStandardWeight(target) < EqnStandardWeight(pattern))
+   {
+      return SubsumeLitStop;
+   }
+   if(EqnIsOriented(pattern) && !EqnIsOriented(target))
+   {
+      return SubsumeLitSkip;
+   }
+   return SubsumeLitTry;
+}
+
+
+/*-----------------------------------------------------------------------
+//
+// Function: lit_is_shared_ground()
+//
+//   Return true if lit is ground. Only literals with shared terms are
+//   recognized (the property is maintained by the term bank). For
+//   those, an instance is the literal itself.
+//
+// Global Variables: -
+//
+// Side Effects    : -
+//
+/----------------------------------------------------------------------*/
+
+static bool lit_is_shared_ground(Eqn_p lit)
+{
+   return TermIsShared(lit->lterm) && TermIsShared(lit->rterm) &&
+      EqnIsGround(lit);
+}
+
+
+/*-----------------------------------------------------------------------
+//
+// Function: ground_lits_present()
+//
+//   Return true if every ground literal of patterns occurs in targets
+//   (other than except). A ground literal is its only instance, so
+//   this is necessary for plain and multiset subsumption, and it
+//   needs no matching: shared terms are identical if and only if they are
+//   the same cell. Unoriented equations are compared in both
+//   orientations. Both lists are sorted with
+//   ClauseSubsumeOrderSortLits().
+//
+// Global Variables: -
+//
+// Side Effects    : -
+//
+/----------------------------------------------------------------------*/
+
+static bool ground_lits_present(Eqn_p patterns, Eqn_p targets,
+                                Eqn_p except)
+{
+   Eqn_p         target;
+   SubsumeLitRes check;
+
+   for(; patterns; patterns = patterns->next)
+   {
+      if(!lit_is_shared_ground(patterns))
+      {
+         continue;
+      }
+      for(target = targets; target; target = target->next)
+      {
+         if(target == except)
+         {
+            continue;
+         }
+         check = subsume_lit_check(patterns, target);
+         if(check == SubsumeLitStop)
+         {
+            target = NULL;
+            break;
+         }
+         if(check == SubsumeLitSkip)
+         {
+            continue;
+         }
+         assert(TermIsShared(target->lterm) && TermIsShared(target->rterm));
+         if(((patterns->lterm == target->lterm) &&
+             (patterns->rterm == target->rterm)) ||
+            (EqnIsEquLit(patterns) && !EqnIsOriented(patterns) &&
+             (patterns->lterm == target->rterm) &&
+             (patterns->rterm == target->lterm)))
+         {
+            break;
+         }
+      }
+      if(!target)
+      {
+         return false;
+      }
+   }
+   return true;
+}
+
+
+/*-----------------------------------------------------------------------
+//
 // Function: eqn_list_rec_subsume()
 //
 //   Try to find a subset of sub_cand_list such that
@@ -654,6 +795,12 @@ static bool clause_subsumes_clause(Clause_p subsumer, Clause_p
       PERF_CTR_EXIT(SubsumeTimer);
       return false;
    }
+   if(!ground_lits_present(subsumer->literals, sub_candidate->literals,
+                           NULL))
+   {
+      PERF_CTR_EXIT(SubsumeTimer);
+      return false;
+   }
    if(((sub_candidate->pos_lit_no >=3) ||
        (sub_candidate->neg_lit_no >=3))&&
       !check_subsumption_possibility(subsumer, sub_candidate))
@@ -684,10 +831,253 @@ static bool clause_subsumes_clause(Clause_p subsumer, Clause_p
 
 /*-----------------------------------------------------------------------
 //
+// Function: plain_lit_matches()
+//
+//   Try to extend subst to a match from pattern onto target (with
+//   the sides of target swapped if swap is true). Return true on
+//   success. On failure, subst is unchanged.
+//
+// Global Variables: -
+//
+// Side Effects    : Extends subst
+//
+/----------------------------------------------------------------------*/
+
+static bool plain_lit_matches(Eqn_p pattern, Eqn_p target, bool swap,
+                              Subst_p subst)
+{
+   PStackPointer state = PStackGetSP(subst);
+   Term_p lterm = swap? target->rterm : target->lterm;
+   Term_p rterm = swap? target->lterm : target->rterm;
+
+   if(SubstMatchComplete(pattern->lterm, lterm, subst) &&
+      SubstMatchComplete(pattern->rterm, rterm, subst))
+   {
+      return true;
+   }
+   SubstBacktrackToPos(subst, state);
+   return false;
+}
+
+
+/*-----------------------------------------------------------------------
+//
+// Function: plain_lit_has_instance()
+//
+//   Return true if some literal of targets other than except is an
+//   instance of pattern (with an empty substitution). subst is
+//   unchanged.
+//
+// Global Variables: -
+//
+// Side Effects    : -
+//
+/----------------------------------------------------------------------*/
+
+static bool plain_lit_has_instance(Eqn_p pattern, Eqn_p targets,
+                                   Eqn_p except, Subst_p subst)
+{
+   Eqn_p         target;
+   SubsumeLitRes   check;
+   PStackPointer state = PStackGetSP(subst);
+
+   for(target = targets; target; target = target->next)
+   {
+      if(target == except)
+      {
+         continue;
+      }
+      check = subsume_lit_check(pattern, target);
+      if(check == SubsumeLitStop)
+      {
+         break;
+      }
+      if(check == SubsumeLitSkip)
+      {
+         continue;
+      }
+      if(plain_lit_matches(pattern, target, false, subst) ||
+         (EqnIsEquLit(pattern) && !EqnIsOriented(pattern) &&
+          plain_lit_matches(pattern, target, true, subst)))
+      {
+         SubstBacktrackToPos(subst, state);
+         return true;
+      }
+   }
+   return false;
+}
+
+
+/*-----------------------------------------------------------------------
+//
+// Function: eqn_list_rec_plain_subsume()
+//
+//   Return true if subst can be extended to a substitution that maps
+//   every literal of patterns onto some literal of targets other than
+//   except (which may be NULL). Several patterns may be mapped onto
+//   the same target (plain (set) subsumption, not multiset
+//   subsumption). Unoriented equations are matched in both
+//   orientations. On failure, subst is unchanged. On success, the
+//   caller has to backtrack subst.
+//
+// Global Variables: -
+//
+// Side Effects    : Extends subst
+//
+/----------------------------------------------------------------------*/
+
+static bool eqn_list_rec_plain_subsume(Eqn_p patterns, Eqn_p targets,
+                                       Eqn_p except, Subst_p subst)
+{
+   Eqn_p         target;
+   SubsumeLitRes   check;
+   PStackPointer state = PStackGetSP(subst);
+
+   if(!patterns)
+   {
+      return true;
+   }
+   for(target = targets; target; target = target->next)
+   {
+      if(target == except)
+      {
+         continue;
+      }
+      check = subsume_lit_check(patterns, target);
+      if(check == SubsumeLitStop)
+      {
+         break;
+      }
+      if(check == SubsumeLitSkip)
+      {
+         continue;
+      }
+      assert(PropsAreEquiv(patterns, target, EPIsPositive|EPIsEquLiteral));
+      if(plain_lit_matches(patterns, target, false, subst))
+      {
+         if(eqn_list_rec_plain_subsume(patterns->next, targets, except,
+                                       subst))
+         {
+            return true;
+         }
+         SubstBacktrackToPos(subst, state);
+      }
+      if(EqnIsEquLit(patterns) && !EqnIsOriented(patterns) &&
+         plain_lit_matches(patterns, target, true, subst))
+      {
+         if(eqn_list_rec_plain_subsume(patterns->next, targets, except,
+                                       subst))
+         {
+            return true;
+         }
+         SubstBacktrackToPos(subst, state);
+      }
+   }
+   return false;
+}
+
+
+/*-----------------------------------------------------------------------
+//
+// Function: plain_class_weights_compatible()
+//
+//   Return true if, for every class of literals (see
+//   EqnSubsumeQOrderCompare(): sign, equational or not, predicate
+//   symbol) occurring in patterns, targets (without except) has a
+//   literal of that class at least as heavy as the heaviest one of
+//   patterns. This is necessary for plain subsumption, since an
+//   instance is never lighter than its pattern. Both lists are
+//   sorted with ClauseSubsumeOrderSortLits() (by class, then by
+//   decreasing weight), so the heaviest literal of a class is its
+//   first one, and a single merge-like pass without any matching
+//   suffices.
+//
+// Global Variables: -
+//
+// Side Effects    : -
+//
+/----------------------------------------------------------------------*/
+
+static bool plain_class_weights_compatible(Eqn_p patterns, Eqn_p targets,
+                                           Eqn_p except)
+{
+   Eqn_p prev = NULL;
+
+   for(; patterns; prev = patterns, patterns = patterns->next)
+   {
+      if(prev && !EqnSubsumeQOrderCompare(prev, patterns))
+      {
+         continue; /* Not the heaviest literal of its class */
+      }
+      while(targets &&
+            ((targets == except) ||
+             (EqnSubsumeQOrderCompare(targets, patterns) > 0)))
+      {
+         targets = targets->next;
+      }
+      if(!targets ||
+         (EqnSubsumeQOrderCompare(targets, patterns) < 0) ||
+         (EqnStandardWeight(targets) < EqnStandardWeight(patterns)))
+      {
+         return false;
+      }
+   }
+   return true;
+}
+
+
+/*-----------------------------------------------------------------------
+//
+// Function: plain_subsumption_possible()
+//
+//   Return true if every literal of patterns on its own has an
+//   instance among the literals of targets other than except. This
+//   is necessary for plain subsumption, and much cheaper to refute
+//   than the full test, which backtracks over all combinations.
+//   Ground literals are skipped, they are checked by
+//   ground_lits_present().
+//
+// Global Variables: -
+//
+// Side Effects    : -
+//
+/----------------------------------------------------------------------*/
+
+static bool plain_subsumption_possible(Eqn_p patterns, Eqn_p targets,
+                                       Eqn_p except, Subst_p subst)
+{
+   for(; patterns; patterns = patterns->next)
+   {
+      if(lit_is_shared_ground(patterns))
+      {
+         continue; /* Checked by ground_lits_present() */
+      }
+      if(!plain_lit_has_instance(patterns, targets, except, subst))
+      {
+         return false;
+      }
+   }
+   return true;
+}
+
+
+/*-----------------------------------------------------------------------
+//
+// The following functions search clause sets and FV indices for
+// subsuming or subsumed clauses. The subsumption test is passed in
+// as subsumes (multiset or plain subsumption). Note that the FV
+// index filters candidates under the assumption of multiset
+// subsumption, so with plain subsumption it may miss some.
+//
+/----------------------------------------------------------------------*/
+
+/*-----------------------------------------------------------------------
+//
 // Function: clause_set_subsumes_clause()
 //
 //   Return subsuming clause if the set subsumes sub_candidate, NULL
-//   otherwise. All clauses need correct weights!
+//   otherwise. sub_candidate may be a unit clause. All clauses need
+//   correct weights!
 //
 // Global Variables: -
 //
@@ -696,18 +1086,18 @@ static bool clause_subsumes_clause(Clause_p subsumer, Clause_p
 /----------------------------------------------------------------------*/
 
 static
-Clause_p clause_set_subsumes_clause(ClauseSet_p set, Clause_p sub_candidate)
+Clause_p clause_set_subsumes_clause(ClauseSet_p set, Clause_p sub_candidate,
+                                    ClauseSubsumesFun subsumes)
 {
    Clause_p handle;
 
-   assert(ClauseLiteralNumber(sub_candidate)>1);
    assert(sub_candidate->weight ==
           ClauseStandardWeight(sub_candidate));
 
    for(handle = set->anchor->succ; handle != set->anchor;
        handle = handle->succ)
    {
-      if(clause_subsumes_clause(handle, sub_candidate))
+      if(subsumes(handle, sub_candidate))
       {
          // ClauseSetProp(handle, ClauseQueryProp(sub_candidate,CPIsSOS));
          // Not a SOS clause!
@@ -732,7 +1122,8 @@ Clause_p clause_set_subsumes_clause(ClauseSet_p set, Clause_p sub_candidate)
 /----------------------------------------------------------------------*/
 
 static
-Clause_p clause_tree_find_subsuming_clause(OrdSet_p tree, Clause_p sub_candidate)
+Clause_p clause_tree_find_subsuming_clause(OrdSet_p tree, Clause_p sub_candidate,
+                                           ClauseSubsumesFun subsumes)
 {
    OrdSet_p handle;
    Clause_p clause;
@@ -742,7 +1133,7 @@ Clause_p clause_tree_find_subsuming_clause(OrdSet_p tree, Clause_p sub_candidate
    for(handle = OrdSetFirst(tree); handle; handle = OrdSetNext(tree, handle))
    {
       clause = handle->key;
-      if(clause_subsumes_clause(clause,sub_candidate))
+      if(subsumes(clause,sub_candidate))
       {
          /* DocClauseQuote(GlobalOut, OutputLevel, 6, sub_candidate,
             "subsumed", clause); */
@@ -759,8 +1150,9 @@ Clause_p clause_tree_find_subsuming_clause(OrdSet_p tree, Clause_p sub_candidate
 //
 // Function: clause_set_subsumes_clause_indexed()
 //
-//   Return clause if the indexed set subsumes sub_candidate. All
-//   clauses need correct weights!
+//   Return a clause from the index that subsumes sub_candidate (with
+//   feature vector vec), NULL if there is none. All clauses need
+//   correct weights!
 //
 // Global Variables:
 //
@@ -770,15 +1162,18 @@ Clause_p clause_tree_find_subsuming_clause(OrdSet_p tree, Clause_p sub_candidate
 
 static
 Clause_p clause_set_subsumes_clause_indexed(FVIndex_p index,
+                                            Clause_p sub_candidate,
                                             FreqVector_p vec,
-                                            long feature)
+                                            long feature,
+                                            ClauseSubsumesFun subsumes)
 {
 
-   assert(vec->clause->weight == ClauseStandardWeight(vec->clause));
+   assert(sub_candidate->weight == ClauseStandardWeight(sub_candidate));
 
    if(feature == vec->size)
    {
-      return clause_tree_find_subsuming_clause(index->u1.clauses, vec->clause);
+      return clause_tree_find_subsuming_clause(index->u1.clauses,
+                                               sub_candidate, subsumes);
    }
    else if(index->u1.successors)
    {
@@ -791,7 +1186,8 @@ Clause_p clause_set_subsumes_clause_indexed(FVIndex_p index,
       while((next = IntMapIterNext(iter, &i)))
       {
          if(next->clause_count &&
-            (res = clause_set_subsumes_clause_indexed(next, vec, feature+1)))
+            (res = clause_set_subsumes_clause_indexed(next, sub_candidate,
+                                                      vec, feature+1, subsumes)))
          {
             break;
          }
@@ -817,7 +1213,8 @@ Clause_p clause_set_subsumes_clause_indexed(FVIndex_p index,
 
 static
 void clause_tree_find_subsumed_clauses(OrdSet_p tree, Clause_p subsumer,
-                                       PStack_p res)
+                                       PStack_p res,
+                                       ClauseSubsumesFun subsumes)
 {
    OrdSet_p handle;
    Clause_p clause;
@@ -827,7 +1224,7 @@ void clause_tree_find_subsumed_clauses(OrdSet_p tree, Clause_p subsumer,
    for(handle = OrdSetFirst(tree); handle; handle = OrdSetNext(tree, handle))
    {
       clause = handle->key;
-      if(clause_subsumes_clause(subsumer, clause))
+      if(subsumes(subsumer, clause))
       {
          /* DocClauseQuote(GlobalOut, OutputLevel, 6, clause,
             "subsumed", subsumer);*/
@@ -853,7 +1250,8 @@ void clause_tree_find_subsumed_clauses(OrdSet_p tree, Clause_p subsumer,
 
 static
 Clause_p clause_tree_find_first_subsumed_clause(OrdSet_p tree,
-                                            Clause_p subsumer)
+                                            Clause_p subsumer,
+                                                ClauseSubsumesFun subsumes)
 {
    OrdSet_p handle;
    Clause_p clause;
@@ -863,7 +1261,7 @@ Clause_p clause_tree_find_first_subsumed_clause(OrdSet_p tree,
    for(handle = OrdSetFirst(tree); handle; handle = OrdSetNext(tree, handle))
    {
       clause = handle->key;
-      if(clause_subsumes_clause(subsumer, clause))
+      if(subsumes(subsumer, clause))
       {
          /* DocClauseQuote(GlobalOut, OutputLevel, 6, clause,
             "subsumed", subsumer);*/
@@ -879,7 +1277,7 @@ Clause_p clause_tree_find_first_subsumed_clause(OrdSet_p tree,
 
 /*-----------------------------------------------------------------------
 //
-// Function: clauseset_find_subsumed_clauses();
+// Function: clauseset_find_subsumed_clauses()
 //
 //   Find all clauses subsumed by subsumer and push them onto
 //   stack. Also write PCL statements to that effect (if required by
@@ -894,7 +1292,8 @@ Clause_p clause_tree_find_first_subsumed_clause(OrdSet_p tree,
 static
 void clauseset_find_subsumed_clauses(ClauseSet_p set,
                                      Clause_p subsumer,
-                                     PStack_p res)
+                                     PStack_p res,
+                                     ClauseSubsumesFun subsumes)
 {
    Clause_p handle;
 
@@ -902,7 +1301,7 @@ void clauseset_find_subsumed_clauses(ClauseSet_p set,
        handle!= set->anchor;
        handle = handle->succ)
    {
-      if(clause_subsumes_clause(subsumer, handle))
+      if(subsumes(subsumer, handle))
       {
          /* DocClauseQuote(GlobalOut, OutputLevel, 6, handle,
             "subsumed", subsumer); */
@@ -914,7 +1313,7 @@ void clauseset_find_subsumed_clauses(ClauseSet_p set,
 
 /*-----------------------------------------------------------------------
 //
-// Function: clauseset_find_first_subsumed_clause();
+// Function: clauseset_find_first_subsumed_clause()
 //
 //   Find first subsumed clause in set and return it (or NULL, if no
 //   such clause exists).
@@ -927,7 +1326,8 @@ void clauseset_find_subsumed_clauses(ClauseSet_p set,
 
 static
 Clause_p clauseset_find_first_subsumed_clause(ClauseSet_p set,
-                                              Clause_p subsumer)
+                                              Clause_p subsumer,
+                                              ClauseSubsumesFun subsumes)
 {
    Clause_p handle;
 
@@ -935,7 +1335,7 @@ Clause_p clauseset_find_first_subsumed_clause(ClauseSet_p set,
        handle!= set->anchor;
        handle = handle->succ)
    {
-      if(clause_subsumes_clause(subsumer, handle))
+      if(subsumes(subsumer, handle))
       {
          return handle;
       }
@@ -949,8 +1349,8 @@ Clause_p clauseset_find_first_subsumed_clause(ClauseSet_p set,
 //
 // Function: clauseset_find_subsumed_clauses_indexed()
 //
-//   Find all clauses subsumed by vec->clause in index and push them
-//   onto res.
+//   Find all clauses in index subsumed by subsumer (with feature
+//   vector vec) and push them onto res.
 //
 // Global Variables: -
 //
@@ -960,13 +1360,15 @@ Clause_p clauseset_find_first_subsumed_clause(ClauseSet_p set,
 
 static
 void clauseset_find_subsumed_clauses_indexed(FVIndex_p index,
+                                             Clause_p subsumer,
                                              FreqVector_p vec,
                                              long feature,
-                                             PStack_p res)
+                                             PStack_p res,
+                                             ClauseSubsumesFun subsumes)
 {
    if(feature == vec->size)
    {
-      clause_tree_find_subsumed_clauses(index->u1.clauses, vec->clause, res);
+      clause_tree_find_subsumed_clauses(index->u1.clauses, subsumer, res, subsumes);
    }
    else if(index->u1.successors)
    {
@@ -980,8 +1382,8 @@ void clauseset_find_subsumed_clauses_indexed(FVIndex_p index,
       {
          if(next->clause_count)
          {
-            clauseset_find_subsumed_clauses_indexed(next, vec,
-                                                    feature+1, res);
+            clauseset_find_subsumed_clauses_indexed(next, subsumer, vec,
+                                                    feature+1, res, subsumes);
          }
       }
       IntMapIterFree(iter);
@@ -994,7 +1396,7 @@ void clauseset_find_subsumed_clauses_indexed(FVIndex_p index,
 // Function: clauseset_find_first_subsumed_clause_indexed()
 //
 //   Find and return the first clause in the indexed set that is
-//   subsumed by vec.
+//   subsumed by subsumer (with feature vector vec).
 //
 // Global Variables: -
 //
@@ -1004,14 +1406,17 @@ void clauseset_find_subsumed_clauses_indexed(FVIndex_p index,
 
 static
 Clause_p clauseset_find_first_subsumed_clause_indexed(FVIndex_p index,
+                                                      Clause_p subsumer,
                                                       FreqVector_p vec,
-                                                      long feature)
+                                                      long feature,
+                                                      ClauseSubsumesFun subsumes)
 {
    Clause_p res = NULL;
 
    if(feature == vec->size)
    {
-      res = clause_tree_find_first_subsumed_clause(index->u1.clauses, vec->clause);
+      res = clause_tree_find_first_subsumed_clause(index->u1.clauses,
+                                                   subsumer, subsumes);
    }
    else if(index->u1.successors)
    {
@@ -1026,8 +1431,9 @@ Clause_p clauseset_find_first_subsumed_clause_indexed(FVIndex_p index,
          if(next->clause_count)
          {
             res = clauseset_find_first_subsumed_clause_indexed(next,
+                                                               subsumer,
                                                                vec,
-                                                               feature+1);
+                                                               feature+1, subsumes);
          }
       }
       IntMapIterFree(iter);
@@ -1078,8 +1484,8 @@ Clause_p clause_tree_find_variant_clause(OrdSet_p tree, Clause_p cand)
 //
 // Function: clauseset_find_variant_clause_indexed()
 //
-//   Find and return a variant of the clause represented by vec in set
-//   (if any such clause exists), return NULL otherwise.
+//   Find and return a variant of clause (with feature vector vec) in
+//   the index (if any such clause exists), return NULL otherwise.
 //
 // Global Variables: -
 //
@@ -1089,6 +1495,7 @@ Clause_p clause_tree_find_variant_clause(OrdSet_p tree, Clause_p cand)
 
 static
 Clause_p clauseset_find_variant_clause_indexed(FVIndex_p index,
+                                               Clause_p clause,
                                                FreqVector_p vec,
                                                long feature)
 {
@@ -1097,15 +1504,14 @@ Clause_p clauseset_find_variant_clause_indexed(FVIndex_p index,
 
    if(feature == vec->size)
    {
-      res = clause_tree_find_variant_clause(index->u1.clauses,
-                                            vec->clause);
+      res = clause_tree_find_variant_clause(index->u1.clauses, clause);
    }
    else if(index->u1.successors)
    {
       next = IntMapGetVal(index->u1.successors, vec->array[feature]);
       if(next && next->clause_count)
       {
-         res = clauseset_find_variant_clause_indexed(next, vec,
+         res = clauseset_find_variant_clause_indexed(next, clause, vec,
                                                      feature+1);
       }
    }
@@ -1370,10 +1776,12 @@ bool ClauseNegativeSimplifyReflect(ClauseSet_p set, Clause_p clause,
 
 /*-----------------------------------------------------------------------
 //
-// Function: ClauseSubsumesClause()
+// Function: ClauseMultiSetSubsumesClause()
 //
-//   Return true if subsumer subsumes sub_candidate. Requires that
-//   both clauses have correct weight information.
+//   Return true if subsumer subsumes sub_candidate, where each
+//   literal of sub_candidate can be the image of at most one literal
+//   of subsumer (multiset subsumption). Requires that both clauses
+//   have correct weight information.
 //
 // Global Variables: -
 //
@@ -1381,7 +1789,7 @@ bool ClauseNegativeSimplifyReflect(ClauseSet_p set, Clause_p clause,
 //
 /----------------------------------------------------------------------*/
 
-bool ClauseSubsumesClause(Clause_p subsumer, Clause_p sub_candidate)
+bool ClauseMultiSetSubsumesClause(Clause_p subsumer, Clause_p sub_candidate)
 {
    bool res;
 
@@ -1395,43 +1803,16 @@ bool ClauseSubsumesClause(Clause_p subsumer, Clause_p sub_candidate)
 
 /*-----------------------------------------------------------------------
 //
-// Function: ClauseSetSubsumesFVPackedClause()
+// Function: ClausePlainSubsumesClauseExcept()
 //
-//   Return true if the set subsumes sub_candidate->clause. All
-//   clauses need correct weights!
-//
-// Global Variables: -
-//
-// Side Effects    : -
-//
-/----------------------------------------------------------------------*/
-
-Clause_p ClauseSetSubsumesFVPackedClause(ClauseSet_p set,
-                                         FVPackedClause_p sub_candidate)
-{
-   Clause_p res;
-   PERF_CTR_ENTRY(SetSubsumeTimer);
-   assert(sub_candidate->clause->weight == ClauseStandardWeight(sub_candidate->clause));
-
-   if(set->fvindex && sub_candidate->array)
-   {
-      res = clause_set_subsumes_clause_indexed(set->fvindex->index,
-                                               sub_candidate, 0);
-      PERF_CTR_EXIT(SetSubsumeTimer);
-      return res;
-   }
-   res = clause_set_subsumes_clause(set, sub_candidate->clause);
-   PERF_CTR_EXIT(SetSubsumeTimer);
-   return res;
-}
-
-
-/*-----------------------------------------------------------------------
-//
-// Function: ClauseSetSubsumesClause()
-//
-//   Return true if the set subsumes sub_candidate. All clauses need
-//   correct weights!
+//   Return true if there is a substitution that maps every literal of
+//   subsumer onto a literal of sub_candidate other than except (which
+//   may be NULL). Several literals of subsumer may be mapped onto the
+//   same literal (plain or set subsumption, as opposed to multiset
+//   subsumption). Without except, a unit subsumer is tested with
+//   UnitClauseSubsumesClause(), as in multiset subsumption. The
+//   literals of sub_candidate have to be sorted with
+//   ClauseSubsumeOrderSortLits().
 //
 // Global Variables: -
 //
@@ -1439,7 +1820,80 @@ Clause_p ClauseSetSubsumesFVPackedClause(ClauseSet_p set,
 //
 /----------------------------------------------------------------------*/
 
-Clause_p ClauseSetSubsumesClause(ClauseSet_p set, Clause_p sub_candidate)
+bool ClausePlainSubsumesClauseExcept(Clause_p subsumer,
+                                     Clause_p sub_candidate,
+                                     Eqn_p except)
+{
+   Subst_p subst;
+   bool    res;
+
+   if(ClauseLiteralNumber(subsumer)==0)
+   {
+      return true;
+   }
+   if(!except && ClauseLiteralNumber(subsumer)==1)
+   {
+      return UnitClauseSubsumesClause(subsumer, sub_candidate);
+   }
+   assert(ClauseIsSubsumeOrdered(subsumer));
+   assert(ClauseIsSubsumeOrdered(sub_candidate));
+   subst = SubstAlloc();
+   res = plain_class_weights_compatible(subsumer->literals,
+                                        sub_candidate->literals,
+                                        except)
+      && ground_lits_present(subsumer->literals,
+                             sub_candidate->literals,
+                             except)
+      && plain_subsumption_possible(subsumer->literals,
+                                    sub_candidate->literals,
+                                    except, subst)
+      && eqn_list_rec_plain_subsume(subsumer->literals,
+                                    sub_candidate->literals,
+                                    except, subst);
+   SubstDelete(subst);
+
+   return res;
+}
+
+
+/*-----------------------------------------------------------------------
+//
+// Function: ClausePlainSubsumesClause()
+//
+//   Return true if subsumer subsumes sub_candidate, where several
+//   literals of subsumer may be mapped onto the same literal of
+//   sub_candidate (plain or set subsumption).
+//
+// Global Variables: -
+//
+// Side Effects    : Memory operations
+//
+/----------------------------------------------------------------------*/
+
+bool ClausePlainSubsumesClause(Clause_p subsumer, Clause_p sub_candidate)
+{
+   return ClausePlainSubsumesClauseExcept(subsumer, sub_candidate, NULL);
+}
+
+
+/*-----------------------------------------------------------------------
+//
+// Function: clause_set_subsumes_clause_gen()
+//
+//   Return a clause from set that subsumes sub_candidate according
+//   to subsumes, NULL if there is none. If the set is FV-indexed, the
+//   feature vector of sub_candidate is used (or a temporary one
+//   computed if it has none). All clauses need correct weights!
+//
+// Global Variables: -
+//
+// Side Effects    : Memory operations
+//
+/----------------------------------------------------------------------*/
+
+static Clause_p clause_set_subsumes_clause_gen(ClauseSet_p set,
+                                               Clause_p sub_candidate,
+                                               ClauseSubsumesFun subsumes)
 {
    Clause_p res;
 
@@ -1447,15 +1901,22 @@ Clause_p ClauseSetSubsumesClause(ClauseSet_p set, Clause_p sub_candidate)
    assert(sub_candidate->weight == ClauseStandardWeight(sub_candidate));
    if(set->fvindex)
    {
-      FreqVector_p vec = OptimizedVarFreqVectorCompute(sub_candidate,
-                                                       set->fvindex->perm_vector,
-                                                       set->fvindex->cspec);
-      res =  clause_set_subsumes_clause_indexed(set->fvindex->index, vec, 0);
-      FreqVectorFree(vec);
-      PERF_CTR_EXIT(SetSubsumeTimer);
-      return res;
+      bool is_temp;
+      FreqVector_p vec = ClauseGetFeatureVector(sub_candidate,
+                                                set->fvindex, &is_temp);
+
+      res = clause_set_subsumes_clause_indexed(set->fvindex->index,
+                                               sub_candidate, vec, 0,
+                                               subsumes);
+      if(is_temp)
+      {
+         FreqVectorFree(vec);
+      }
    }
-   res = clause_set_subsumes_clause(set, sub_candidate);
+   else
+   {
+      res = clause_set_subsumes_clause(set, sub_candidate, subsumes);
+   }
    PERF_CTR_EXIT(SetSubsumeTimer);
    return res;
 }
@@ -1463,11 +1924,54 @@ Clause_p ClauseSetSubsumesClause(ClauseSet_p set, Clause_p sub_candidate)
 
 /*-----------------------------------------------------------------------
 //
-// Function: ClauseSetFindSubsumedClause()
+// Function: ClauseSetMultiSetSubsumesClause()
+//
+//   Return a clause from set that (multiset-)subsumes sub_candidate,
+//   NULL if there is none. All clauses need correct weights!
+//
+// Global Variables: -
+//
+// Side Effects    : Memory operations
+//
+/----------------------------------------------------------------------*/
+
+Clause_p ClauseSetMultiSetSubsumesClause(ClauseSet_p set,
+                                         Clause_p sub_candidate)
+{
+   return clause_set_subsumes_clause_gen(set, sub_candidate,
+                                         clause_subsumes_clause);
+}
+
+
+/*-----------------------------------------------------------------------
+//
+// Function: ClauseSetPlainSubsumesClause()
+//
+//   Return a clause from set that plain-subsumes sub_candidate, NULL
+//   if there is none. With an FV-indexed set, some subsuming clauses
+//   may be missed (see above). All clauses need correct weights!
+//
+// Global Variables: -
+//
+// Side Effects    : Memory operations
+//
+/----------------------------------------------------------------------*/
+
+Clause_p ClauseSetPlainSubsumesClause(ClauseSet_p set,
+                                      Clause_p sub_candidate)
+{
+   return clause_set_subsumes_clause_gen(set, sub_candidate,
+                                         ClausePlainSubsumesClause);
+}
+
+
+/*-----------------------------------------------------------------------
+//
+// Function: ClauseSetFindMultiSetSubsumedClause()
 //
 //   Return a pointer to the first clause in the list at or after
-//   set_position that is subsumed by the (non-unit)clause
-//   subsumer. Return NULL, if no such clause exists.
+//   set_position that is (multiset-)subsumed by the (non-unit)
+//   clause subsumer. Return NULL, if no such clause exists.
 //
 // Global Variables: -
 //
@@ -1475,9 +1979,9 @@ Clause_p ClauseSetSubsumesClause(ClauseSet_p set, Clause_p sub_candidate)
 //
 /----------------------------------------------------------------------*/
 
-Clause_p ClauseSetFindSubsumedClause(ClauseSet_p set, Clause_p
-                                     set_position, Clause_p
-                                     subsumer)
+Clause_p ClauseSetFindMultiSetSubsumedClause(ClauseSet_p set,
+                                             Clause_p set_position,
+                                             Clause_p subsumer)
 {
    PERF_CTR_ENTRY(SetSubsumeTimer);
    assert(subsumer->weight == ClauseStandardWeight(subsumer));
@@ -1499,163 +2003,184 @@ Clause_p ClauseSetFindSubsumedClause(ClauseSet_p set, Clause_p
 
 /*-----------------------------------------------------------------------
 //
-// Function: ClauseSetFindFVSubsumedClauses()
+// Function: clauseset_find_subsumed_clauses_gen()
 //
-//   Find all clauses in set that are subsumed by subsumer, and push
-//   them onto stack. Return number of clauses found.
+//   Find all clauses in set that are subsumed by subsumer according
+//   to subsumes, and push them onto stack. Return number of clauses
+//   found. If the set is FV-indexed, the feature vector of subsumer
+//   is used (or a temporary one computed if it has none).
 //
-// Global Variables:
+// Global Variables: -
 //
-// Side Effects    :
+// Side Effects    : Memory operations
 //
 /----------------------------------------------------------------------*/
 
-long ClauseSetFindFVSubsumedClauses(ClauseSet_p set,
-                                    FVPackedClause_p subsumer,
-                                    PStack_p res)
+static long clauseset_find_subsumed_clauses_gen(ClauseSet_p set,
+                                                Clause_p subsumer,
+                                                PStack_p res,
+                                                ClauseSubsumesFun subsumes)
 {
    long old_sp = PStackGetSP(res);
 
    PERF_CTR_ENTRY(SetSubsumeTimer);
-   assert(subsumer->clause->weight == ClauseStandardWeight(subsumer->clause));
+   assert(subsumer->weight == ClauseStandardWeight(subsumer));
 
    if(set->fvindex)
    {
+      bool is_temp;
+      FreqVector_p vec = ClauseGetFeatureVector(subsumer, set->fvindex,
+                                                &is_temp);
+
       clauseset_find_subsumed_clauses_indexed(set->fvindex->index,
-                                              subsumer, 0, res);
+                                              subsumer, vec, 0, res,
+                                              subsumes);
+      if(is_temp)
+      {
+         FreqVectorFree(vec);
+      }
    }
    else
    {
-      clauseset_find_subsumed_clauses(set, subsumer->clause, res);
+      clauseset_find_subsumed_clauses(set, subsumer, res, subsumes);
    }
    PERF_CTR_EXIT(SetSubsumeTimer);
    return PStackGetSP(res)-old_sp;
 }
 
 
-
 /*-----------------------------------------------------------------------
 //
-// Function: ClauseSetFindFirstFVSubsumedClause()
+// Function: ClauseSetFindMultiSetSubsumedClauses()
 //
-//   Find and return first clause in set that is subsumed by subsumer
-//   (or NULL).
+//   Find all clauses in set that are (multiset-)subsumed by subsumer,
+//   and push them onto stack. Return number of clauses found.
 //
 // Global Variables: -
 //
-// Side Effects    : -
+// Side Effects    : Memory operations
 //
 /----------------------------------------------------------------------*/
 
-Clause_p ClauseSetFindFirstFVSubsumedClause(ClauseSet_p set,
-                                            FVPackedClause_p subsumer)
+long ClauseSetFindMultiSetSubsumedClauses(ClauseSet_p set,
+                                          Clause_p subsumer,
+                                          PStack_p res)
+{
+   return clauseset_find_subsumed_clauses_gen(set, subsumer, res,
+                                              clause_subsumes_clause);
+}
+
+
+/*-----------------------------------------------------------------------
+//
+// Function: ClauseSetFindPlainSubsumedClauses()
+//
+//   Find all clauses in set that are plain-subsumed by subsumer, and
+//   push them onto stack. Return number of clauses found. With an
+//   FV-indexed set, some subsumed clauses may be missed (see above).
+//
+// Global Variables: -
+//
+// Side Effects    : Memory operations
+//
+/----------------------------------------------------------------------*/
+
+long ClauseSetFindPlainSubsumedClauses(ClauseSet_p set,
+                                       Clause_p subsumer,
+                                       PStack_p res)
+{
+   return clauseset_find_subsumed_clauses_gen(set, subsumer, res,
+                                              ClausePlainSubsumesClause);
+}
+
+
+/*-----------------------------------------------------------------------
+//
+// Function: clauseset_find_first_subsumed_clause_gen()
+//
+//   Find and return the first clause in set subsumed by subsumer
+//   according to subsumes (or NULL). If the set is FV-indexed, the
+//   feature vector of subsumer is used (or a temporary one computed
+//   if it has none).
+//
+// Global Variables: -
+//
+// Side Effects    : Memory operations
+//
+/----------------------------------------------------------------------*/
+
+static Clause_p clauseset_find_first_subsumed_clause_gen(ClauseSet_p set,
+                                                        Clause_p subsumer,
+                                                        ClauseSubsumesFun subsumes)
 {
    Clause_p res;
 
    PERF_CTR_ENTRY(SetSubsumeTimer);
-   assert(subsumer->clause->weight == ClauseStandardWeight(subsumer->clause));
+   assert(subsumer->weight == ClauseStandardWeight(subsumer));
 
    if(set->fvindex)
    {
+      bool is_temp;
+      FreqVector_p vec = ClauseGetFeatureVector(subsumer, set->fvindex,
+                                                &is_temp);
+
       res = clauseset_find_first_subsumed_clause_indexed(set->fvindex->index,
-                                                   subsumer, 0);
+                                                         subsumer, vec, 0,
+                                                         subsumes);
+      if(is_temp)
+      {
+         FreqVectorFree(vec);
+      }
    }
    else
    {
-      res = clauseset_find_first_subsumed_clause(set, subsumer->clause);
+      res = clauseset_find_first_subsumed_clause(set, subsumer, subsumes);
    }
    PERF_CTR_EXIT(SetSubsumeTimer);
    return res;
 }
 
 
-
 /*-----------------------------------------------------------------------
 //
-// Function: ClauseSetFindSubsumedClauses()
+// Function: ClauseSetFindFirstMultiSetSubsumedClause()
 //
-//   Find all clauses in set that are subsumed by subsumer, and push
-//   them onto stack. Return number of clauses found.
-//
-// Global Variables:
-//
-// Side Effects    :
-//
-/----------------------------------------------------------------------*/
-
-long ClauseSetFindSubsumedClauses(ClauseSet_p set,
-                                  Clause_p subsumer,
-                                  PStack_p res)
-{
-   long found = 0;
-   FVPackedClause_p pclause;
-
-   assert(subsumer->weight == ClauseStandardWeight(subsumer));
-
-   pclause = FVIndexPackClause(subsumer, set->fvindex);
-
-   found = ClauseSetFindFVSubsumedClauses(set, pclause, res);
-
-   FVUnpackClause(pclause);
-   ENSURE_NULL(pclause);
-   return found;
-}
-
-
-
-
-/*-----------------------------------------------------------------------
-//
-// Function: ClauseSetFindFirstSubsumedClause()
-//
-//   Find and return first clause in set subsumed by subsumer.
+//   Find and return the first clause in set (multiset-)subsumed by
+//   subsumer (or NULL).
 //
 // Global Variables: -
 //
-// Side Effects    : -
+// Side Effects    : Memory operations
 //
 /----------------------------------------------------------------------*/
 
-Clause_p ClauseSetFindFirstSubsumedClause(ClauseSet_p set,
-                                          Clause_p subsumer)
+Clause_p ClauseSetFindFirstMultiSetSubsumedClause(ClauseSet_p set,
+                                                  Clause_p subsumer)
 {
-   Clause_p res;
-   FVPackedClause_p pclause;
-
-   assert(subsumer->weight == ClauseStandardWeight(subsumer));
-
-   pclause = FVIndexPackClause(subsumer, set->fvindex);
-
-   res = ClauseSetFindFirstFVSubsumedClause(set, pclause);
-
-   FVUnpackClause(pclause);
-   ENSURE_NULL(pclause);
-   return res;
+   return clauseset_find_first_subsumed_clause_gen(set, subsumer,
+                                                   clause_subsumes_clause);
 }
-
-
 
 
 /*-----------------------------------------------------------------------
 //
-// Function: ClauseSetFindFVVariantClause()
+// Function: ClauseSetFindFirstPlainSubsumedClause()
 //
-//   Given a (FVPacked) clause and a clause set, find variant of the
-//   clause and return it if successful. Otherwise return NULL.
+//   Find and return the first clause in set plain-subsumed by
+//   subsumer (or NULL). With an FV-indexed set, some subsumed clauses
+//   may be missed (see above).
 //
 // Global Variables: -
 //
-// Side Effects    : -
+// Side Effects    : Memory operations
 //
 /----------------------------------------------------------------------*/
 
-Clause_p ClauseSetFindFVVariantClause(ClauseSet_p set,
-                                      FVPackedClause_p clause)
+Clause_p ClauseSetFindFirstPlainSubsumedClause(ClauseSet_p set,
+                                               Clause_p subsumer)
 {
-   assert(set->fvindex);
-
-   return clauseset_find_variant_clause_indexed(set->fvindex->index,
-                                                clause, 0);
+   return clauseset_find_first_subsumed_clause_gen(set, subsumer,
+                                                   ClausePlainSubsumesClause);
 }
 
 
@@ -1663,29 +2188,33 @@ Clause_p ClauseSetFindFVVariantClause(ClauseSet_p set,
 //
 // Function: ClauseSetFindVariantClause()
 //
-//   Find and return a variant of clause in set (or 0 if none
-//   exists).
+//   Find and return a variant of clause in the FV-indexed set (or
+//   NULL if none exists). The feature vector of clause is used (or a
+//   temporary one computed if it has none).
 //
 // Global Variables: -
 //
-// Side Effects    : -
+// Side Effects    : Memory operations
 //
 /----------------------------------------------------------------------*/
 
 Clause_p ClauseSetFindVariantClause(ClauseSet_p set,
                                     Clause_p clause)
 {
-   FVPackedClause_p pclause;
    Clause_p res;
+   bool is_temp;
+   FreqVector_p vec;
 
+   assert(set->fvindex);
    assert(clause->weight == ClauseStandardWeight(clause));
 
-   pclause = FVIndexPackClause(clause, set->fvindex);
-
-   res = ClauseSetFindFVVariantClause(set, pclause);
-
-   FVUnpackClause(pclause);
-   ENSURE_NULL(pclause);
+   vec = ClauseGetFeatureVector(clause, set->fvindex, &is_temp);
+   res = clauseset_find_variant_clause_indexed(set->fvindex->index,
+                                               clause, vec, 0);
+   if(is_temp)
+   {
+      FreqVectorFree(vec);
+   }
    return res;
 }
 

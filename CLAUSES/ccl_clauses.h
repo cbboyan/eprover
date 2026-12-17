@@ -162,7 +162,15 @@ typedef struct clause_cell
    long                  proof_size;  /* How many (generating)
                                          inferences were necessary to
                                          create this clause? */
-   FixedDArray_p         feature_vec; /* For subsumption indexing */
+   struct freq_vector_cell* feature_vec;
+                                      /* Feature vector for subsumption
+                                         indexing, or NULL. While the
+                                         clause is FV-indexed
+                                         (CPIsSIndexed), it is the
+                                         vector owned by the leaf of
+                                         the index the clause is
+                                         in. Otherwise it is owned by
+                                         the clause. */
    struct clausesetcell* set;         /* Is the clause in a set? */
    struct clause_cell*   pred;        /* For clause sets = doubly  */
    struct clause_cell*   succ;        /* linked lists */
@@ -176,6 +184,22 @@ typedef struct clause_cell
 static inline TB_p ClauseGetBank(Clause_p clause)
 {
    return clause->literals ? EqnGetBank(clause->literals) : NULL;
+}
+
+/* Derivation size of an inference conclusion from parents of sizes
+   s1 and s2 (0 for a missing parent). Derivations are counted as
+   trees, so sizes can grow exponentially: saturate at LONG_MAX
+   instead of overflowing. */
+static inline long ProofSizeInf(long s1, long s2)
+{
+   long res;
+
+   if(__builtin_add_overflow(s1, s2, &res) ||
+      __builtin_add_overflow(res, 1, &res))
+   {
+      return LONG_MAX;
+   }
+   return res;
 }
 
 

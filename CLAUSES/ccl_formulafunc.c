@@ -29,6 +29,9 @@
 /*                        Global Variables                             */
 /*---------------------------------------------------------------------*/
 
+/* CPU time spent in FormulaSetCNF2() (only with INSTRUMENT_CHEAP_PERF_CTR) */
+CHEAP_PERF_CTR_DEFINE(ClausificationTimer);
+
 /*---------------------------------------------------------------------*/
 /*                      Forward Declarations                           */
 /*---------------------------------------------------------------------*/
@@ -377,7 +380,8 @@ Term_p refresh_qvars(TB_p terms, Term_p form)
 Term_p do_rw_with_defs(Term_p t, IntMap_p def_map,
                        OrdSet_p *used_defs, int *steps, bool snf)
 {
-   if (*steps <= 0)
+   // The f_code of a de Bruijn variable is its index, not a symbol
+   if (*steps <= 0 || TermIsAnyVar(t))
    {
       return t;
    }
@@ -939,6 +943,33 @@ TFormula_p do_fool_unroll(TFormula_p form, TB_p terms)
 
 /*-----------------------------------------------------------------------
 //
+// Function: formula_set_has_fcode()
+//
+//   Return true if a formula in set contains the symbol f.
+//
+// Global Variables: -
+//
+// Side Effects    : -
+//
+/----------------------------------------------------------------------*/
+
+static bool formula_set_has_fcode(FormulaSet_p set, FunCode f)
+{
+   WFormula_p form;
+
+   for(form = set->anchor->succ; form != set->anchor; form = form->succ)
+   {
+      if(TermHasFCode(form->tformula, f))
+      {
+         return true;
+      }
+   }
+   return false;
+}
+
+
+/*-----------------------------------------------------------------------
+//
 // Function: do_ite_unroll()
 //
 //   If $ite(c, it, if) occurs at formula position p, replace f|_p
@@ -1459,7 +1490,8 @@ bool WFormulaSimplify(WFormula_p form, TB_p terms)
 
 long WFormulaCNF2(WFormula_p form, ClauseSet_p set,
                   TB_p terms, VarBank_p fresh_vars,
-                  long miniscope_limit,
+                  long miniscope_limit, MiniScopeMode miniscope_mode,
+                  SkolemMode skolem_mode,
                   bool fool_unroll, FormulaSet_p archive,
                   ClauseSet_p step_archive)
 {
@@ -1468,6 +1500,7 @@ long WFormulaCNF2(WFormula_p form, ClauseSet_p set,
    if (form->is_clause)
    {
       Clause_p clause = WFormClauseToClause(form);
+      DocClauseFromClauseForm(GlobalOut, OutputLevel, clause, form);
       ClausePushDerivation(clause, DCFofQuote, form);
       if(problemType == PROBLEM_HO)
       {
@@ -1481,8 +1514,9 @@ long WFormulaCNF2(WFormula_p form, ClauseSet_p set,
    /* printf(COMCHAR" Clausifying: "); */
    /* WFormulaPrint(stdout, form, true); */
    /* printf("\n"); */
-   WTFormulaConjunctiveNF3(form, terms, miniscope_limit, fool_unroll,
-                           archive);
+   WTFormulaConjunctiveNF3(form, terms, miniscope_limit, miniscope_mode,
+                           skolem_mode,
+                           fool_unroll, archive);
    return TFormulaToCNF(form, FormulaQueryType(form),
                         set, terms, fresh_vars, step_archive);
 }
@@ -1612,6 +1646,8 @@ long FormulaSetCNF2(FormulaSet_p set, FormulaSet_p archive,
                     ClauseSet_p clauseset, TB_p terms,
                     VarBank_p fresh_vars,
                     long miniscope_limit,
+                    MiniScopeMode miniscope_mode,
+                    SkolemMode skolem_mode,
                     long def_limit,
                     bool lift_lambdas,
                     bool lambda_to_forall,
@@ -1623,6 +1659,8 @@ long FormulaSetCNF2(FormulaSet_p set, FormulaSet_p archive,
    long res = 0;
    long old_nodes = TBNonVarTermNodes(terms);
    long gc_threshold = old_nodes * TFORMULA_GC_LIMIT;
+
+   CHEAP_PERF_CTR_ENTRY(ClausificationTimer);
 #ifdef ENABLE_LFHO
    if(problemType == PROBLEM_HO)
    {
@@ -1635,7 +1673,21 @@ long FormulaSetCNF2(FormulaSet_p set, FormulaSet_p archive,
          TFormulaSetLambdaNormalize(set, archive, terms);
       }
    }
+   else
 #endif
+   {
+      /* $let and $ite in TFF (TFX) formulas. $let first, so that $ite
+         in let definitions is lifted, too. Formulas without them are
+         left alone. */
+      if(formula_set_has_fcode(set, SIG_LET_CODE))
+      {
+         TFormulaSetLiftLets(set, archive, terms);
+      }
+      if(formula_set_has_fcode(set, SIG_ITE_CODE))
+      {
+         TFormulaSetLiftItes(set, archive, terms);
+      }
+   }
    if(fool_unroll)
    {
       WFormulaSetUnrollFOOL(set, archive, terms);
@@ -1660,7 +1712,8 @@ long FormulaSetCNF2(FormulaSet_p set, FormulaSet_p archive,
       handle = form;
       // printf(COMCHAR" vor WFormulaCNF2()..\n");
       res += WFormulaCNF2(handle, clauseset, terms, fresh_vars,
-                          miniscope_limit, fool_unroll, archive,
+                          miniscope_limit, miniscope_mode, skolem_mode, fool_unroll,
+                          archive,
                           step_archive);
       // printf(COMCHAR" ...nach WFormulaCNF2()\n");
       FormulaSetInsert(archive, handle);
@@ -1675,13 +1728,15 @@ long FormulaSetCNF2(FormulaSet_p set, FormulaSet_p archive,
    }
    if(lift_lambdas)
    {
-      ClauseSetLiftLambdas(clauseset, archive, terms, fresh_vars, fool_unroll,
+      ClauseSetLiftLambdas(clauseset, archive, terms, fresh_vars,
+                           miniscope_mode, skolem_mode, fool_unroll,
                            step_archive);
    }
    if (TBNonVarTermNodes(terms) != old_nodes)
    {
       TBGCCollect(terms);
    }
+   CHEAP_PERF_CTR_EXIT(ClausificationTimer);
    return res;
 }
 
@@ -2763,8 +2818,9 @@ Term_p cond_lift_lambda(TB_p terms, Term_p term,
 /----------------------------------------------------------------------*/
 
 void ClauseSetLiftLambdas(ClauseSet_p set, FormulaSet_p archive, TB_p terms,
-                          VarBank_p fresh_vars, bool unroll_fool,
-                          ClauseSet_p step_archive)
+                          VarBank_p fresh_vars, MiniScopeMode miniscope_mode,
+                          SkolemMode skolem_mode,
+                          bool unroll_fool, ClauseSet_p step_archive)
 {
    PStack_p defs = PStackAlloc();
    OrdSet_p all_defs = NULL;
@@ -2822,8 +2878,8 @@ void ClauseSetLiftLambdas(ClauseSet_p set, FormulaSet_p archive, TB_p terms,
       }
       WFormulaSimplify(copy, terms);
       DBGTermCheckUnownedSubterm(stdout, copy->tformula, "ClauseSetLiftLambdas5");
-      WFormulaCNF2(copy, set, terms, fresh_vars, 100, unroll_fool,
-                   archive, step_archive);
+      WFormulaCNF2(copy, set, terms, fresh_vars, 100, miniscope_mode,
+                   skolem_mode, unroll_fool, archive, step_archive);
       FormulaSetInsert(archive, copy);
    }
    OrdSetTraverseExit(def_iter);

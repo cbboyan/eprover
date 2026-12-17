@@ -95,7 +95,11 @@ static void subst_complete_min_instance(OCB_p ocb, TB_p bank,
 //   Return true if lside->rside is a rule, i.e. lside>rside (for the
 //   instantiated terms) and rside contains no unbound
 //   variables. Assumes that uninstantated terms lside and rside are
-//   uncomparable!
+//   uncomparable, so a renaming is never a rule. This is tested
+//   before free variables of rside are bound to the minimal term
+//   (rewrite_strong_rhs_inst). Otherwise an unorientable equation
+//   could rewrite a variant of its own side, and the cached rewrite
+//   link would later let the equation rewrite (and delete) itself.
 //
 // Global Variables: -
 //
@@ -109,6 +113,10 @@ static bool instance_is_rule(OCB_p ocb, TB_p bank,
 {
    if(ocb->rewrite_strong_rhs_inst)
    {
+      if(SubstIsRenaming(subst))
+      {
+         return false;
+      }
       subst_complete_min_instance(ocb, bank, subst, rside);
    }
    else if(TermHasUnboundVariables(rside))
@@ -126,15 +134,74 @@ static bool instance_is_rule(OCB_p ocb, TB_p bank,
 
 /*-----------------------------------------------------------------------
 //
+// Function: rw_record_step()
+//
+//   Record a rewrite step with demod that produced the subterm res at
+//   the current position desc->path as demodulator, result and a copy
+//   of the path (NULL if desc->path is NULL). The steps are recorded
+//   when they are done, not reconstructed later from the rewrite
+//   links: a link can be replaced by a link to another normal form
+//   (rewriting with unorientable equations is not confluent), and a
+//   chain through the old link then no longer reaches its end.
+//
+// Global Variables: -
+//
+// Side Effects    : Memory operations
+//
+/----------------------------------------------------------------------*/
+
+static void rw_record_step(RWDesc_p desc, Clause_p demod, Term_p res)
+{
+   assert(desc->steps);
+   assert(demod);
+
+   PStackPushP(desc->steps, demod);
+   PStackPushP(desc->steps, res);
+   PStackPushP(desc->steps, desc->path?PStackCopy(desc->path):NULL);
+}
+
+
+/*-----------------------------------------------------------------------
+//
+// Function: rw_steps_reset()
+//
+//   Discard the recorded steps in desc.
+//
+// Global Variables: -
+//
+// Side Effects    : Memory operations
+//
+/----------------------------------------------------------------------*/
+
+static void rw_steps_reset(RWDesc_p desc)
+{
+   PStackPointer i;
+   PStack_p path;
+
+   for(i=2; i<PStackGetSP(desc->steps); i+=3)
+   {
+      path = PStackElementP(desc->steps, i);
+      if(path)
+      {
+         PStackFree(path);
+      }
+   }
+   PStackReset(desc->steps);
+}
+
+
+/*-----------------------------------------------------------------------
+//
 // Function: term_follow_top_RW_chain()
 //
 //   Return the last term in an existing rewrite link chain, following
 //   only top rewrite links. If one of those is induced by a SoS
-//   clause, set desc->sos.
+//   clause, set desc->sos. If desc->steps is set, record each link
+//   followed as a step, see rw_record_step().
 //
 // Global Variables: -
 //
-// Side Effects    : May change desc->sos_rewritten.
+// Side Effects    : May change desc->sos_rewritten and desc->steps.
 //
 /----------------------------------------------------------------------*/
 
@@ -158,6 +225,10 @@ static bool instance_is_rule(OCB_p ocb, TB_p bank,
 
       // assert(TOGreater(desc->ocb, term, TermRWReplaceField(term),
       //                   DEREF_NEVER, DEREF_NEVER));
+      if(desc->steps)
+      {
+         rw_record_step(desc, TermRWDemod(term), TermRWReplaceField(term));
+      }
       term = TermRWReplaceField(term);
       assert(term);
    }
@@ -165,331 +236,6 @@ static bool instance_is_rule(OCB_p ocb, TB_p bank,
    //TermPrintSExpr(stdout, term, term->owner_bank->sig);
    //printf("\n");
    return term;
-}
-
-
-/*-----------------------------------------------------------------------
-//
-// Function: term_is_top_rewritable()
-//
-//   Return true if the term is rewritable with new_demod at the top
-//   position, false otherwise.
-//
-// Global Variables: -
-//
-// Side Effects    : Temporary variable bindings (backtracked)
-//
-/----------------------------------------------------------------------*/
-
-static RWResultType term_is_top_rewritable(TB_p bank, OCB_p ocb,
-                                           Term_p term, Clause_p
-                                           new_demod, bool restricted_rw)
-{
-   Subst_p      subst = SubstAlloc();
-   Eqn_p        eqn;
-   RWResultType res   = RWNotRewritable;
-
-   assert(new_demod->pos_lit_no == 1);
-   assert(new_demod->neg_lit_no == 0);
-   assert(!TermIsFreeVar(term));
-
-   eqn = new_demod->literals;
-
-   /* printf("Checking term: ");
-      TBPrintTermFull(stdout, eqn->bank, term);
-      printf("\n");
-      printf("with demod clause %ld: ", new_demod->ident);
-      ClausePrint(stdout, new_demod, true);
-      printf("\n");*/
-   BWRWMatchAttempts++;
-   int remains =  0;
-   if(SubstMatchComplete(eqn->lterm, term, subst))
-   {
-      BWRWMatchSuccesses++;
-      assert(problemType == PROBLEM_FO || !remains);
-      if((EqnIsOriented(eqn)
-          || instance_is_rule(ocb, EqnGetBank(eqn), eqn->lterm, eqn->rterm, subst)))
-      {
-         if(!EqnIsOriented(eqn) || /* Only a performance hack */
-            !SubstIsRenaming(subst))
-         {
-            res = RWAlwaysRewritable;
-            TermCellSetProp(term, TPIsRRewritable|TPIsRewritable);
-         }
-         else
-         {
-            res = RWLimitedRewritable;
-            TermCellSetProp(term, TPIsRewritable);
-         }
-         if(!TermIsRewritten(term) || (res == RWAlwaysRewritable))
-         {
-            Term_p repl = TBInsertInstantiated(bank, eqn->rterm);
-            if(problemType == PROBLEM_HO)
-            {
-               repl = MakeRewrittenTerm(term, repl, remains, bank);
-               if(remains)
-               {
-                  repl = TBTermTopInsert(bank, repl);
-               }
-            }
-            if(repl == term)
-            {
-               TermCellDelProp(term, TPIsRRewritable|TPIsRewritable);
-               res = RWNotRewritable;
-            }
-            else
-            {
-               TermAddRWLink(term, repl, new_demod, ClauseIsSOS(new_demod), res);
-               RewriteUncached++;
-            }
-         }
-      }
-      SubstBacktrack(subst);
-   }
-   if(!((res == RWAlwaysRewritable)||
-        (!restricted_rw&&res==RWLimitedRewritable))
-      &&
-      !EqnIsOriented(eqn))
-   {
-      BWRWMatchAttempts++;
-      if(SubstMatchComplete(eqn->rterm, term, subst))
-      {
-         BWRWMatchSuccesses++;
-         if(instance_is_rule(ocb, EqnGetBank(eqn), eqn->rterm, eqn->lterm, subst))
-          /* If instance is rule -> subst is no renaming! */
-         {
-            assert(!SubstIsRenaming(subst));
-            TermCellSetProp(term, TPIsRRewritable|TPIsRewritable);
-            res = RWAlwaysRewritable;
-
-            Term_p repl = TBInsertInstantiated(bank, eqn->lterm);
-            if(problemType == PROBLEM_HO)
-            {
-               repl = MakeRewrittenTerm(term, repl, remains, bank);
-               if(remains)
-               {
-                  repl = TBTermTopInsert(bank, repl);
-               }
-            }
-
-            if(repl == term)
-            {
-               TermCellDelProp(term, TPIsRRewritable|TPIsRewritable);
-               res = RWNotRewritable;
-            }
-            else
-            {
-               TermAddRWLink(term, repl, new_demod, ClauseIsSOS(new_demod), res);
-               RewriteUncached++;
-            }
-         }
-      }
-   }
-   SubstDelete(subst);
-   return res;
-}
-
-/*-----------------------------------------------------------------------
-//
-// Function: term_is_rewritable()
-//
-//   Return true if the term is rewritable with new_demod, false
-//   otherwise. Set nf_date[0,1] on non-rewritable terms to nf_date
-//   (i.e. assumes thate term is in normal for with respect to earlier
-//   systems).
-//
-//   I keep this like it is for the moment despite the new
-//   rewriting. We may loose a few cycles by not immediately adding a
-//   rewrite link if we detected a possible rewrite step, but on the
-//   other hand we may have fewer intermediate term cells this way,
-//   since the actual rewriting is performed later. The most elegant
-//   option would probably be to add the rewrite link in
-//   term_is_top_rewritable() only, but to avoid propagating it up!
-//   --> TODO!
-//
-// Global Variables: -
-//
-// Side Effects    : Changes nf_dates of terms, may set TPIsRewritable
-//                   flag.
-//
-/----------------------------------------------------------------------*/
-
-static bool term_is_rewritable(TB_p bank, OCB_p ocb, Term_p term, Clause_p
-                               new_demod, SysDate nf_date,
-                               bool restricted_rw)
-{
-   int i;
-   bool res = false;
-   RWResultType topres;
-
-   /*printf("term_is_rewritable(");
-     TermPrint(stdout, term, ocb->sig, DEREF_NEVER);
-     printf(")...\n"); */
-
-   if(TermIsFreeVar(term))
-   {
-      return false;
-   }
-   if(TermCellQueryProp(term, TPIsRRewritable) ||
-      (!restricted_rw &&
-       TermCellQueryProp(term, TPIsRewritable)))
-   {
-      return true;
-   }
-
-   /* assert(!TermIsRewritten(term));*/
-
-   if(SysDateEqual(term->rw_data.nf_date[RewriteAdr(FullRewrite)], nf_date))
-   {
-      return false;
-   }
-   if(!TermIsLambda(term))
-   {
-      for(i=0; i<term->arity; i++)
-      {
-         if(term_is_rewritable(bank, ocb, term->args[i], new_demod, nf_date, false))
-         {
-            res = true;
-            break;
-         }
-      }
-   }
-   if(res)
-   {
-      TermCellSetProp(term, TPIsRewritable|TPIsRRewritable);
-      return true;
-   }
-   topres = term_is_top_rewritable(bank, ocb, term, new_demod, restricted_rw);
-   /* Properties set in term_is_top_rewritable! */
-   switch(topres)
-   {
-   case RWLimitedRewritable:
-         return !restricted_rw;
-   case RWAlwaysRewritable:
-         return true;
-   default:
-         /* Nothing to do, see below. */
-         break;
-   }
-   if(!TermCellIsAnyPropSet(term,
-                            TPIsRewritable|TPIsRRewritable|
-                            TPIsRewritten|TPIsRRewritten)
-      &&!restricted_rw)
-   {
-      term->rw_data.nf_date[RewriteAdr(RuleRewrite)] =
-         term->rw_data.nf_date[RewriteAdr(FullRewrite)] = nf_date;
-   }
-   /* printf("...term_is_rewritable() = false (no match)\n");*/
-   return false;
-}
-
-
-
-/*-----------------------------------------------------------------------
-//
-// Function: eqn_has_rw_side()
-//
-//   Return NoSide, MaxSide, MinSide depending on wether
-//   eqn does or doesn't have a rewritable (maximal) side.
-//
-// Global Variables: -
-//
-// Side Effects    : Changes nf_dates of terms.
-//
-/----------------------------------------------------------------------*/
-
-static EqnSide eqn_has_rw_side(OCB_p ocb, Eqn_p eqn, Clause_p
-                               new_demod, SysDate nf_date)
-{
-   bool resl, resr;
-   bool restricted_rw = EqnIsMaximal(eqn) && EqnIsPositive(eqn) && EqnIsOriented(eqn);
-
-   /* printf("restricted_rw: %d\n", restricted_rw); */
-   resl = term_is_rewritable(EqnGetBank(eqn), ocb, eqn->lterm, new_demod, nf_date,
-                             restricted_rw);
-   resr = term_is_rewritable(EqnGetBank(eqn), ocb, eqn->rterm, new_demod, nf_date,
-                             false);
-
-   if(resl)
-   {
-      return MaxSide;
-   }
-   else if(resr)
-   {
-      /* printf("resr %d\n",EqnIsOriented(eqn)); */
-      return EqnIsOriented(eqn)?MinSide:MaxSide;
-   }
-   return NoSide;
-}
-
-
-/*-----------------------------------------------------------------------
-//
-// Function: clause_is_rewritable()
-//
-//   Return true if clause is rewriteable with new_demod.
-//
-// Global Variables: -
-//
-// Side Effects    : Changes nf_dates of terms.
-//
-/----------------------------------------------------------------------*/
-
-static bool clause_is_rewritable(OCB_p ocb, Clause_p clause,
-                                 Clause_p new_demod, SysDate
-                                 nf_date)
-{
-   Eqn_p handle;
-   EqnSide tmp;
-   bool res = false;
-
-   for(handle = clause->literals; handle; handle = handle->next)
-   {
-      tmp = eqn_has_rw_side(ocb, handle, new_demod, nf_date);
-      if(tmp != NoSide)
-      {
-         res = true;
-      }
-   }
-   return res;
-}
-
-
-/*-----------------------------------------------------------------------
-//
-// Function: find_rewritable_clauses()
-//
-//   A non-index-using implementation of
-//   FindRewritableClause(). Returns true if any clause
-//   is rewritable
-//
-// Global Variables: -
-//
-// Side Effects    : Changes nf_dates of terms.
-//
-/----------------------------------------------------------------------*/
-
-static bool find_rewritable_clauses(OCB_p ocb, ClauseSet_p set,
-                                    PStack_p results, Clause_p
-                                    new_demod, SysDate nf_date)
-{
-   Clause_p handle;
-   bool     res = false, tmp;
-
-   assert(new_demod->pos_lit_no == 1);
-   assert(new_demod->neg_lit_no == 0);
-
-   for(handle = set->anchor->succ; handle != set->anchor; handle =
-          handle->succ)
-   {
-      tmp = clause_is_rewritable(ocb, handle, new_demod, nf_date);
-      if(tmp)
-      {
-         PStackPushP(results, handle);
-         res = true;
-      }
-   }
-   return res;
 }
 
 
@@ -793,7 +539,15 @@ static bool term_subterm_rewrite(RWDesc_p desc, Term_p *term, bool lambda_demod)
 
    for(i=0; i<(*term)->arity; i++)
    {
+      if(desc->path)
+      {
+         PStackPushInt(desc->path, i);
+      }
       new_term->args[i] = term_li_normalform(desc, (*term)->args[i], false, lambda_demod);
+      if(desc->path)
+      {
+         PStackDiscardTop(desc->path);
+      }
       modified = modified || (new_term->args[i]!= (*term)->args[i]);
    }
    if(modified)
@@ -896,59 +650,15 @@ static Term_p term_li_normalform(RWDesc_p desc, Term_p term,
 
 /*-----------------------------------------------------------------------
 //
-// Function: collect_rw_steps()
-//
-//   Follow the rewrite links that rewrote from into to and push each
-//   step as its demodulator, the subterm it produced and a copy of
-//   path, the position of from in the side.
-//
-// Global Variables: -
-//
-// Side Effects    : Memory operations
-//
-/----------------------------------------------------------------------*/
-
-static void collect_rw_steps(PStack_p steps, PStack_p path, Term_p from,
-                             Term_p to)
-{
-   Term_p next;
-   int i;
-
-   while(from != to)
-   {
-      assert(TermIsRewritten(from));
-      next = TermRWReplaceField(from);
-      if(TermRWDemod(from))
-      {
-         PStackPushP(steps, TermRWDemod(from));
-         PStackPushP(steps, next);
-         PStackPushP(steps, PStackCopy(path));
-      }
-      else
-      {
-         assert(from->f_code == next->f_code && from->arity == next->arity);
-         for(i=0; i<from->arity; i++)
-         {
-            PStackPushInt(path, i);
-            collect_rw_steps(steps, path, from->args[i], next->args[i]);
-            PStackDiscardTop(path);
-         }
-      }
-      from = next;
-   }
-}
-
-
-/*-----------------------------------------------------------------------
-//
 // Function: record_rw_steps()
 //
 //   Set the designated side of the literal at pos to its normal
-//   form nf and record the rewrite steps that led there in the
-//   derivation of the clause. For a full proof object, each step
-//   becomes a separate inference, see ClauseArchiveSteps().
+//   form nf and record the rewrite steps that led there (collected in
+//   desc->steps while nf was computed) in the derivation of the
+//   clause. For a full proof object, each step becomes a separate
+//   inference, see ClauseArchiveSteps().
 //
-// Global Variables: PrintProofObject
+// Global Variables: -
 //
 // Side Effects    : Changes the literal and the derivation
 //
@@ -959,28 +669,12 @@ static void record_rw_steps(RWDesc_p desc, ClausePos_p pos, Term_p nf)
    Clause_p clause = pos->clause;
    Eqn_p eqn = pos->literal;
    Term_p *side = pos->side == LeftSide?&(eqn->lterm):&(eqn->rterm);
-   PStack_p steps, path;
-   PStackPointer sp;
 
-   FORMULA_OR_CLAUSE_ENSURE_DERIVATION(clause);
-   if(PrintProofObject < POSingleStepDerivation)
-   {
-      sp = PStackGetSP(clause->derivation);
-      TermComputeRWSequence(clause->derivation, *side, nf, DCRewrite);
-      desc->rw_steps += (PStackGetSP(clause->derivation)-sp)/2;
-      *side = nf;
-   }
-   else
-   {
-      steps = PStackAlloc();
-      path  = PStackAlloc();
-      collect_rw_steps(steps, path, *side, nf);
-      desc->rw_steps += PStackGetSP(steps)/3;
-      ClauseArchiveSteps(desc->step_archive, desc->step_sides, clause,
-                         side, nf, steps, DCRewrite);
-      PStackFree(path);
-      PStackFree(steps);
-   }
+   assert(PStackGetSP(desc->steps));
+   desc->rw_steps += PStackGetSP(desc->steps)/3;
+   ClauseArchiveSteps(desc->step_archive, desc->step_sides, clause,
+                      side, nf, desc->steps, DCRewrite);
+   PStackReset(desc->steps);
 }
 
 
@@ -1007,6 +701,8 @@ EqnSide eqn_li_normalform(RWDesc_p desc, ClausePos_p pos,
       EqnIsOriented(eqn) && interred_rw;
    EqnSide res = NoSide;
 
+   assert(desc->steps);
+   rw_steps_reset(desc);
    nf = term_li_normalform(desc, eqn->lterm, restricted_rw, lambda_demod);
    if(l_old!=nf)
    {
@@ -1019,6 +715,7 @@ EqnSide eqn_li_normalform(RWDesc_p desc, ClausePos_p pos,
          DocClauseRewriteDefault(pos, l_old);
       }
    }
+   rw_steps_reset(desc);
    nf = term_li_normalform(desc, eqn->rterm, false, lambda_demod);
    if(r_old!=nf)
    {
@@ -1080,10 +777,39 @@ static __inline__ RWDesc_p rw_desc_cell_alloc(OCB_p ocb, TB_p bank,
    desc->prefer_general = prefer_general;
    desc->step_archive   = step_archive;
    desc->step_sides     = step_sides;
+   desc->steps          = NULL;
+   desc->path           = NULL;
    desc->rw_steps       = 0;
    desc->sos_rewritten  = false;
 
    return desc;
+}
+
+
+/*-----------------------------------------------------------------------
+//
+// Function: rw_desc_cell_free()
+//
+//   Free an RWDescCell and its step stacks.
+//
+// Global Variables: -
+//
+// Side Effects    : Memory operations
+//
+/----------------------------------------------------------------------*/
+
+static void rw_desc_cell_free(RWDesc_p desc)
+{
+   if(desc->steps)
+   {
+      rw_steps_reset(desc);
+      PStackFree(desc->steps);
+   }
+   if(desc->path)
+   {
+      PStackFree(desc->path);
+   }
+   RWDescCellFree(desc);
 }
 
 
@@ -1127,35 +853,31 @@ long clause_tree_push(PStack_p stack, OrdSet_p clausetree)
 
 /*-----------------------------------------------------------------------
 //
-// Function: term_find_rw_clauses()
+// Function: term_bw_rw_check()
 //
-//   Push all clauses stored at termocc that are rewritable with
-//   lterm->rterm onto stack. Return number if there is at least one.
+//   Check if term is rewritable with the demodulator demod, used in
+//   the direction lterm->rterm (oriented tells if this direction is
+//   known to be ordered). Return RWAlwaysRewritable if it is,
+//   RWLimitedRewritable if it is only rewritable if not at the top
+//   of a maximal side of a positive oriented literal (the step would
+//   be a renaming), RWNotRewritable otherwise.
 //
 // Global Variables: -
 //
-// Side Effects    : Sets properties and links in affected terms and
-//                   clauses. May set the normal-form date even if
-//                   this single traverse does not establish
-//                   non-rewritability, i.e. assumes that always all
-//                   possible directions will be used.
+// Side Effects    : Sets properties and rewrite links in term.
 //
 /----------------------------------------------------------------------*/
 
-static long term_find_rw_clauses(Clause_p demod,
-                                 OCB_p ocb,
-                                 SubtermOcc_p termocc,
-                                 PStack_p stack,
-                                 Term_p lterm,
-                                 Term_p rterm,
-                                 bool oriented,
-                                 SysDate nf_date)
+static RWResultType term_bw_rw_check(Clause_p demod,
+                                     OCB_p ocb,
+                                     Term_p term,
+                                     Term_p lterm,
+                                     Term_p rterm,
+                                     bool oriented)
 {
    Eqn_p eqn = demod->literals;
    RWResultType rwres = RWNotRewritable;
-   long    res = 0;
    Subst_p subst = SubstAlloc();
-   Term_p  term = termocc->term;
 
    assert(!TermIsFreeVar(term));
 
@@ -1172,14 +894,11 @@ static long term_find_rw_clauses(Clause_p demod,
          {
             TermCellSetProp(term, TPIsRRewritable|TPIsRewritable);
             rwres = RWAlwaysRewritable;
-            res += clause_tree_push(stack, termocc->pl.occs.rw_full);
-            res += clause_tree_push(stack, termocc->pl.occs.rw_rest);
          }
          else
          {
             TermCellSetProp(term, TPIsRewritable);
             rwres = RWLimitedRewritable;
-            res += clause_tree_push(stack, termocc->pl.occs.rw_full);
          }
          if(!TermIsRewritten(term) || (rwres == RWAlwaysRewritable))
          {
@@ -1209,48 +928,72 @@ static long term_find_rw_clauses(Clause_p demod,
          of the state of the subterms. */
    }
    SubstDelete(subst);
-   return res;
+   return rwres;
 }
 
 
 /*-----------------------------------------------------------------------
 //
-// Function: tree_find_rw_clauses()
+// Function: push_matchable_occs()
 //
-//   Push all clauses in termtree that are rewritable with
-//   lterm->rterm onto stack. Return number of clauses.
+//   Push the subterm occurrences of all terms in index that may be
+//   instances of pattern onto occs.
 //
 // Global Variables: -
 //
-// Side Effects    : Sets properties and links in affected terms and
-//                   clauses. May set the normal-form date even if
-//                   this single traverse does not establish
-//                   non-rewritability, i.e. assumes that always all
-//                   possible directions will be used.
+// Side Effects    : Memory operations
 //
 /----------------------------------------------------------------------*/
 
-static long tree_find_rw_clauses(Clause_p demod,
-                                 OCB_p ocb,
-                                 SubtermTree_p termtree,
-                                 PStack_p stack,
-                                 Term_p lterm,
-                                 Term_p rterm,
-                                 bool oriented,
-                                 SysDate nf_date)
+static void push_matchable_occs(SubtermIndex_p index, Term_p pattern,
+                                PStack_p occs)
 {
-   bool          res = 0;
+   PStack_p      termtrees = PStackAlloc();
    PStack_p      iterstack;
    SubtermTree_p cell;
 
-   iterstack = PTreeTraverseInit(termtree);
-
-   while((cell = PTreeTraverseNext(iterstack)))
+   FPIndexFindMatchable(index, pattern, termtrees);
+   while(!PStackEmpty(termtrees))
    {
-      res += term_find_rw_clauses(demod, ocb, cell->key, stack,
-                                  lterm, rterm, oriented, nf_date);
+      iterstack = PTreeTraverseInit(PStackPopP(termtrees));
+      while((cell = PTreeTraverseNext(iterstack)))
+      {
+         PStackPushP(occs, cell->key);
+      }
+      PTreeTraverseExit(iterstack);
    }
-   PTreeTraverseExit(iterstack);
+   PStackFree(termtrees);
+}
+
+
+/*-----------------------------------------------------------------------
+//
+// Function: term_bw_rw_status()
+//
+//   Return the backward-rewriting status of term with respect to
+//   demod (see term_bw_rw_check()), trying both directions of an
+//   unoriented demodulator.
+//
+// Global Variables: -
+//
+// Side Effects    : Via term_bw_rw_check()
+//
+/----------------------------------------------------------------------*/
+
+static RWResultType term_bw_rw_status(Clause_p demod, OCB_p ocb,
+                                      Term_p term)
+{
+   Eqn_p        eqn = demod->literals;
+   RWResultType res, tmp;
+
+   res = term_bw_rw_check(demod, ocb, term, eqn->lterm, eqn->rterm,
+                          EqnIsOriented(eqn));
+   if(!EqnIsOriented(eqn))
+   {
+      tmp = term_bw_rw_check(demod, ocb, term, eqn->rterm, eqn->lterm,
+                             false);
+      res = MAX(res, tmp);
+   }
    return res;
 }
 
@@ -1259,42 +1002,158 @@ static long tree_find_rw_clauses(Clause_p demod,
 //
 // Function: find_rewritable_clauses_indexed()
 //
-//   Push all clauses in index that are rewritable with lterm->rterm
-//   onto stack. Return true if there is at least one.
+//   Push all clauses in index that are rewritable with demod onto
+//   stack (in both directions if demod is unoriented). Return the
+//   number of clauses pushed.
+//
+//   The candidate terms are checked in order of their entry numbers,
+//   each in both directions, exactly as FindRewritableClauses() does.
+//   Since term_bw_rw_check() creates the replacement terms, this
+//   makes the creation order (and hence term entry numbers) the same
+//   for all index types.
 //
 // Global Variables: -
 //
 // Side Effects    : Sets properties and links in affected terms and
-//                   clauses. May set the normal-form date even if
-//                   this single traverse does not establish
-//                   non-rewritability, i.e. assumes that always all
-//                   possible directions will be used.
+//                   clauses.
 //
 /----------------------------------------------------------------------*/
 
 static long find_rewritable_clauses_indexed(Clause_p demod,
                                             OCB_p ocb,
                                             SubtermIndex_p index,
-                                            PStack_p stack,
-                                            Term_p lterm,
-                                            Term_p rterm,
-                                            bool oriented,
-                                            SysDate nf_date)
+                                            PStack_p stack)
 {
    long          res = 0;
-   PStack_p      termtrees = PStackAlloc();
-   SubtermTree_p tree;
+   Eqn_p         eqn = demod->literals;
+   PStack_p      occs = PStackAlloc();
+   PStackPointer i;
+   SubtermOcc_p  occ, prev = NULL;
 
-   FPIndexFindMatchable(index, lterm, termtrees);
-
-   while(!PStackEmpty(termtrees))
+   push_matchable_occs(index, eqn->lterm, occs);
+   if(!EqnIsOriented(eqn))
    {
-      tree = PStackPopP(termtrees);
-      res += tree_find_rw_clauses(demod, ocb, tree, stack,
-                                  lterm, rterm, oriented,
-                                  nf_date);
+      push_matchable_occs(index, eqn->rterm, occs);
    }
-   PStackFree(termtrees);
+   PStackSort(occs, CmpSubtermOccRefs);
+
+   for(i=0; i<PStackGetSP(occs); i++)
+   {
+      occ = PStackElementP(occs, i);
+      if(occ == prev)
+      {
+         continue; /* Candidate for both directions */
+      }
+      prev = occ;
+      switch(term_bw_rw_status(demod, ocb, occ->term))
+      {
+      case RWAlwaysRewritable:
+            res += clause_tree_push(stack, occ->pl.occs.rw_full);
+            res += clause_tree_push(stack, occ->pl.occs.rw_rest);
+            break;
+      case RWLimitedRewritable:
+            res += clause_tree_push(stack, occ->pl.occs.rw_full);
+            break;
+      default:
+            break;
+      }
+   }
+   PStackFree(occs);
+   return res;
+}
+
+
+/* Encoding of the per-term cache entries of FindRewritableClauses():
+   0 is "not yet seen", otherwise BW_VISITED | status. */
+
+#define BW_VISITED 4
+#define BW_STATUS  3
+
+/*-----------------------------------------------------------------------
+//
+// Function: collect_new_bw_candidates()
+//
+//   Push all terms in set that are not yet in cache onto terms, and
+//   mark them in cache (indexed by entry number).
+//
+// Global Variables: -
+//
+// Side Effects    : Extends cache
+//
+/----------------------------------------------------------------------*/
+
+static void collect_new_bw_candidates(OrdSet_p set, PDArray_p cache,
+                                      PStack_p terms)
+{
+   OrdSetIter_p iter = OrdSetTraverseInit(set);
+   OrdSet_p     cell;
+   Term_p       term;
+
+   while((cell = OrdSetTraverseNext(iter)))
+   {
+      term = cell->key;
+      if(!PDArrayElementInt(cache, term->entry_no))
+      {
+         PDArrayAssignInt(cache, term->entry_no, BW_VISITED);
+         PStackPushP(terms, term);
+      }
+   }
+   OrdSetTraverseExit(iter);
+}
+
+
+/*-----------------------------------------------------------------------
+//
+// Function: cmp_term_entry()
+//
+//   Compare two PStack elements holding terms by entry number (for
+//   PStackSort()).
+//
+// Global Variables: -
+//
+// Side Effects    : -
+//
+/----------------------------------------------------------------------*/
+
+static int cmp_term_entry(const void *e1, const void *e2)
+{
+   Term_p t1 = ((const IntOrP*)e1)->p_val;
+   Term_p t2 = ((const IntOrP*)e2)->p_val;
+
+   return CMP(t1->entry_no, t2->entry_no);
+}
+
+
+/*-----------------------------------------------------------------------
+//
+// Function: set_has_bw_status()
+//
+//   Return true if a term in set has a rewriting status (from cache)
+//   of at least min_status.
+//
+// Global Variables: -
+//
+// Side Effects    : -
+//
+/----------------------------------------------------------------------*/
+
+static bool set_has_bw_status(OrdSet_p set, PDArray_p cache,
+                              RWResultType min_status)
+{
+   OrdSetIter_p iter = OrdSetTraverseInit(set);
+   OrdSet_p     cell;
+   bool         res = false;
+
+   while((cell = OrdSetTraverseNext(iter)))
+   {
+      if((PDArrayElementInt(cache, ((Term_p)cell->key)->entry_no)
+          & BW_STATUS) >= min_status)
+      {
+         res = true;
+         break;
+      }
+   }
+   OrdSetTraverseExit(iter);
    return res;
 }
 
@@ -1329,7 +1188,7 @@ Term_p TermComputeLINormalform(OCB_p ocb, TB_p bank, Term_p term,
                                       prefer_general, NULL, NULL);
 
    res = term_li_normalform(desc, term, restricted_rw, lambda_demod);
-   RWDescCellFree(desc);
+   rw_desc_cell_free(desc);
    return res;
 }
 
@@ -1361,6 +1220,12 @@ long ClauseComputeLINormalform(OCB_p ocb, TB_p bank, Clause_p clause,
                                       step_sides);
    ClausePosCell pos;
    bool done = false;
+
+   desc->steps = PStackAlloc();
+   if(step_archive && PrintProofObject >= POSingleStepDerivation)
+   {
+      desc->path = PStackAlloc();
+   }
 
    assert(demodulators);
    assert(desc->demods);
@@ -1405,7 +1270,7 @@ long ClauseComputeLINormalform(OCB_p ocb, TB_p bank, Clause_p clause,
    {
       ClauseDelProp(clause, CPInitial);
    }
-   RWDescCellFree(desc);
+   rw_desc_cell_free(desc);
 
    return res;
 }
@@ -1468,22 +1333,84 @@ long ClauseSetComputeLINormalform(OCB_p ocb, TB_p bank, ClauseSet_p
 //
 // Function: FindRewritableClauses()
 //
-//   New version - find all clauses that are rewritable with
-//   new_demod.
+//   Find all clauses in the NULL-terminated array sets that are
+//   rewritable with new_demod and push them onto results. Return
+//   true if there is at least one. This scans all clauses, but checks
+//   exactly the subterms the backward-rewriting index would hold
+//   (ClauseCollectIdxSubterms()), in the same order and with the same
+//   side effects on the terms as FindRewritableClausesIndexed(), so
+//   that the search does not depend on whether an index is used.
 //
 // Global Variables: -
 //
-// Side Effects    : Changes nf_dates of terms, may add rewrite
-//                   links.
+// Side Effects    : Sets properties and rewrite links in terms.
 //
 /----------------------------------------------------------------------*/
 
-bool FindRewritableClauses(OCB_p ocb, ClauseSet_p set,
-                           PStack_p results, Clause_p
-                           new_demod, SysDate nf_date)
+bool FindRewritableClauses(OCB_p ocb, ClauseSet_p *sets,
+                           PStack_p results, Clause_p new_demod,
+                           bool lambda_demod, bool legacy_depth)
 {
-   return find_rewritable_clauses(ocb, set, results, new_demod,
-                                  nf_date);
+   Clause_p      handle;
+   PDArray_p     cache = PDArrayAlloc(1024, 0);
+   PStack_p      terms = PStackAlloc();
+   PStack_p      csets = PStackAlloc();
+   ClauseSet_p   *set;
+   PStackPointer i;
+   Term_p        term;
+   OrdSet_p      rest, full;
+   bool          res = false;
+
+   assert(ClauseIsDemodulator(new_demod));
+
+   for(set = sets; *set; set++)
+   {
+      for(handle = (*set)->anchor->succ; handle != (*set)->anchor;
+          handle = handle->succ)
+      {
+         rest = NULL;
+         full = NULL;
+         ClauseCollectIdxSubterms(handle, &rest, &full, lambda_demod,
+                                  legacy_depth);
+         collect_new_bw_candidates(rest, cache, terms);
+         collect_new_bw_candidates(full, cache, terms);
+         PStackPushP(csets, rest);
+         PStackPushP(csets, full);
+      }
+   }
+   /* Check in the same order as find_rewritable_clauses_indexed() */
+   PStackSort(terms, cmp_term_entry);
+   for(i=0; i<PStackGetSP(terms); i++)
+   {
+      term = PStackElementP(terms, i);
+      PDArrayAssignInt(cache, term->entry_no,
+                       BW_VISITED|term_bw_rw_status(new_demod, ocb, term));
+   }
+   PStackFree(terms);
+
+   i = 0;
+   for(set = sets; *set; set++)
+   {
+      for(handle = (*set)->anchor->succ; handle != (*set)->anchor;
+          handle = handle->succ)
+      {
+         rest = PStackElementP(csets, i++);
+         full = PStackElementP(csets, i++);
+         /* As in the index: restricted terms need a full rewrite,
+            all others any rewrite. */
+         if(set_has_bw_status(rest, cache, RWAlwaysRewritable) ||
+            set_has_bw_status(full, cache, RWLimitedRewritable))
+         {
+            PStackPushP(results, handle);
+            res = true;
+         }
+         OrdSetFree(rest);
+         OrdSetFree(full);
+      }
+   }
+   PStackFree(csets);
+   PDArrayFree(cache);
+   return res;
 }
 
 
@@ -1506,40 +1433,9 @@ long FindRewritableClausesIndexed(OCB_p ocb, SubtermIndex_p index,
                                   PStack_p stack, Clause_p new_demod,
                                   SysDate nf_date)
 {
-   long res;
-   Eqn_p eqn = new_demod->literals;
-
    assert(ClauseIsDemodulator(new_demod));
 
-   res = find_rewritable_clauses_indexed(new_demod,
-                                         ocb, index,
-                                         stack,
-                                         eqn->lterm,
-                                         eqn->rterm,
-                                         EqnIsOriented(eqn),
-                                         nf_date);
-   if(!EqnIsOriented(eqn))
-   {
-      res += find_rewritable_clauses_indexed(new_demod,
-                                             ocb, index,
-                                             stack,
-                                             eqn->rterm,
-                                             eqn->lterm,
-                                             false,
-                                             nf_date);
-   }
-   /*printf("Found %ld rewritable clauses\n", res);
-     {
-     PStackPointer i;
-
-     for(i=0; i< PStackGetSP(stack); i++)
-     {
-     ClausePrint(stdout, PStackElementP(stack, i), true);
-     printf("\n");
-     }
-     printf("---\n");
-     }*/
-   return res;
+   return find_rewritable_clauses_indexed(new_demod, ocb, index, stack);
 }
 
 /*-----------------------------------------------------------------------

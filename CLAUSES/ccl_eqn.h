@@ -66,7 +66,7 @@ typedef enum
                                    evaluation of the clause. */
    EPLPatMinimal       = 16384, /* Eqn l=r is Pattern-Minimal */
    EPRPatMinimal       = 32768, /* Eqn r=l is Pattern-Minimal */
-   EPIsSplitLit        = 65636  /* This literal has been introduced by
+   EPIsSplitLit        = 65536  /* This literal has been introduced by
                                    splitting */
 }EqnProperties;
 
@@ -310,7 +310,6 @@ bool    EqnUnifyDirected(Eqn_p eq1, Eqn_p eq2, Subst_p subst);
 bool    EqnUnify(Eqn_p eq1, Eqn_p eq2, Subst_p subst);
 bool    EqnUnifyP(Eqn_p eq1, Eqn_p eq2);
 
-bool    LiteralUnifyOneWay(Eqn_p eq1, Eqn_p eq2, Subst_p subst, bool swapped);
 
 int     EqnSyntaxCompare(const void* l1, const void* l2);
 int     LiteralSyntaxCompare(const void* l1, const void* l2);

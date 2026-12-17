@@ -91,6 +91,20 @@ bool       TFormulaVarIsFreeCached(TB_p bank, TFormula_p form, Term_p var);
 void       TFormulaCollectFreeVars(TB_p bank, TFormula_p form, OrdSet_p *vars);
 bool       TFormulaIsClosed(TB_p bank, TFormula_p form);
 TFormula_p TFormulaHasFreeVars(TB_p bank, TFormula_p form);
+
+/* Bit of the free variable var in a free variable set. Formulas only
+   contain normal variables, which have even f_codes (-2, -4, ...), so
+   the bits are packed by halving. */
+static inline long TFormulaFreeVarSetIndex(Term_p var)
+{
+   assert(TermIsFreeVar(var));
+   assert(!VarIsAltVar(var));
+   return -var->f_code/2;
+}
+BitVec_p   TFormulaFreeVarSet(TB_p bank, TFormula_p form, PStack_p annotated);
+bool       TFormulaFreeVarSetHasVar(TB_p bank, TFormula_p form, Term_p var,
+                                    PStack_p annotated);
+void       TFormulaFreeVarSetsFree(PStack_p annotated);
 TFormula_p TFormulaHasNonBoolSubForm(Sig_p sig, TFormula_p form);
 
 TFormula_p TFormulaAddQuantor(TB_p bank, TFormula_p form, bool universal, Term_p var);

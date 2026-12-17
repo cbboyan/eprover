@@ -498,18 +498,28 @@ bool EqnParseInfix(Scanner_p in, TB_p bank, Term_p *lref, Term_p *rref)
 
          if(!TestInpTok(in, NegEqualSign|EqualSign))
          {
+            if(TBParsingFOOLPart &&
+               TestInpTok(in, Comma|CloseBracket|CloseSquare))
+            {
+               /* A term that makes up a whole part of $ite or $let
+                  (e.g. a branch). The caller (parse_atom()) returns
+                  it as is. */
+               rterm = NULL;
+            }
+            else
+            {
 #ifdef ENABLE_LFHO
-            // type is known but it is inside $let
-            // or $ite and is not in an equation
-            // (StS):I would think this is an actual parse
-            // error...Petar set this to NULL, which crashes on some
-            // garbage input in LOP format.
-            rterm = bank->true_term;
+               // type is known but it is inside $let
+               // or $ite and is not in an equation
+               // (StS):I would think this is an actual parse
+               // error...Petar set this to NULL, which crashes on some
+               // garbage input in LOP format.
+               rterm = bank->true_term;
 #else
-            CheckInpTok(in, NegEqualSign|EqualSign);
-            rterm = NULL; //Stiffle warning
+               CheckInpTok(in, NegEqualSign|EqualSign);
+               rterm = NULL; //Stiffle warning
 #endif
-
+            }
          }
          else
          {
@@ -1709,6 +1719,7 @@ EqnSide EqnIsDefinition(Eqn_p eq, int min_arity)
       return NoSide;
    }
    if(TermIsDefTerm(eq->lterm, min_arity) &&
+      eq->lterm->f_code > EqnGetBank(eq)->sig->internal_symbols &&
       !SigQueryFuncProp(EqnGetBank(eq)->sig, eq->lterm->f_code, FPPseudoPred)&&
       !TermHasFCode(eq->rterm, eq->lterm->f_code) &&
       !EqnHasUnboundVars(eq, LeftSide))
@@ -1716,6 +1727,7 @@ EqnSide EqnIsDefinition(Eqn_p eq, int min_arity)
       return LeftSide;
    }
    if(TermIsDefTerm(eq->rterm, min_arity) &&
+      eq->rterm->f_code > EqnGetBank(eq)->sig->internal_symbols &&
       !SigQueryFuncProp(EqnGetBank(eq)->sig, eq->rterm->f_code, FPPseudoPred)&&
       !TermHasFCode(eq->lterm, eq->rterm->f_code) &&
       !EqnHasUnboundVars(eq, RightSide))
@@ -2230,51 +2242,6 @@ bool  EqnUnifyP(Eqn_p eq1, Eqn_p eq2)
 
 /*-----------------------------------------------------------------------
 //
-// Function: LiteralUnifyOneWay()
-//
-//   Test wether two equations are unifyable, taking into account sign
-//   and direction. If yes, return true and extend subst to give the
-//   substitution, otherwise just return false and let subst
-//   unmodifies.
-//
-// Global Variables:
-//
-// Side Effects    :
-//
-/----------------------------------------------------------------------*/
-
-bool LiteralUnifyOneWay(Eqn_p eq1, Eqn_p eq2, Subst_p subst, bool swapped)
-{
-   PStackPointer backtrack = PStackGetSP(subst);
-   bool res = false;
-
-   if(!EQUIV(EqnIsPositive(eq1), EqnIsPositive(eq2)))
-   {
-      return res;
-   }
-   if(swapped)
-   {
-      EqnSwapSides(eq2);
-   }
-   res = SubstMguComplete(eq1->lterm, eq2->lterm, subst);
-   if(res)
-   {
-      res = SubstMguComplete(eq1->rterm, eq2->rterm, subst);
-   }
-   if(!res)
-   {
-      SubstBacktrackToPos(subst, backtrack);
-   }
-   if(swapped)
-   {
-      EqnSwapSides(eq2);
-   }
-   return res;
-}
-
-
-/*-----------------------------------------------------------------------
-//
 // Function: EqnSyntaxCompare()
 //
 //   Induce a total ordering on equations (modulo  commutativity, but
@@ -2482,17 +2449,29 @@ bool EqnGreater(OCB_p ocb, Eqn_p eq1, Eqn_p eq2)
 
 /*-----------------------------------------------------------------------
 //
-// Function:
+// Function: tfo_literal_compare()
 //
+//   Compare two literals according to the "fake transfinite" literal
+//   orderings selected by ocb->lit_cmp: For LCTFOEqMax, equational
+//   literals are bigger than non-equational ones, for LCTFOEqMin they
+//   are smaller. Non-equational literals with different predicate
+//   symbols are compared by the precedence. Return to_unknown if this
+//   does not decide the comparison, i.e. the literals have to be
+//   compared normally.
 //
+//   For LCTFOEqMin, split literals count as equational. Splitting is
+//   only a simplification if the split literals are smaller than the
+//   literals of the split clause. This corresponds to a transfinite
+//   KBO in which only the other predicate symbols get an infinite
+//   weight.
 //
-// Global Variables:
+// Global Variables: -
 //
-// Side Effects    :
+// Side Effects    : -
 //
 /----------------------------------------------------------------------*/
 
-CompareResult tfo_literal_compare(OCB_p ocb, Eqn_p eq1, Eqn_p eq2)
+static CompareResult tfo_literal_compare(OCB_p ocb, Eqn_p eq1, Eqn_p eq2)
 {
    if(ocb->lit_cmp==LCTFOEqMax)
    {
@@ -2512,16 +2491,19 @@ CompareResult tfo_literal_compare(OCB_p ocb, Eqn_p eq1, Eqn_p eq2)
    }
    else if(ocb->lit_cmp==LCTFOEqMin)
    {
-      if(EqnIsEquLit(eq1) && !EqnIsEquLit(eq2))
+      bool heavy1 = !EqnIsEquLit(eq1) && !EqnIsSplitLit(eq1);
+      bool heavy2 = !EqnIsEquLit(eq2) && !EqnIsSplitLit(eq2);
+
+      if(!heavy1 && heavy2)
       {
          return to_lesser;
       }
-      if(!EqnIsEquLit(eq1) && EqnIsEquLit(eq2))
+      if(heavy1 && !heavy2)
       {
          return to_greater;
       }
-      if(!EqnIsEquLit(eq1) && !TermIsTopLevelFreeVar(eq1->lterm)
-                           && !TermIsTopLevelFreeVar(eq2->lterm)) /* both non-equational! */
+      if(heavy1 && !TermIsTopLevelFreeVar(eq1->lterm)
+                && !TermIsTopLevelFreeVar(eq2->lterm)) /* both non-equational! */
       {
          return OCBFunCompare(ocb, eq1->lterm->f_code, eq2->lterm->f_code);
       }
