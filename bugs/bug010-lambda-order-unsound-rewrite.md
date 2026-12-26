@@ -7,7 +7,7 @@ declaration and one axiom, `∀X. f X = X` for `f : ($o > $o > $o) > $o > $o > $
 `--no-eq-unfolding --ho-order-kind=lambda --unif-mode=multi`. Deterministic: three of
 three runs give the same proof, in a few milliseconds.
 
-**Status:** NOT ROOT-CAUSED. Minimized and confirmed only.
+**Status:** Fixed in `SubstComputeMatchPattern`. The proof and option dependence below describe the affected build.
 
 **Build:** `E 3.6.3-ho Singell (a23af4cec528f49fa54f3dc543cfc4c9fbef0d7b)`.
 
@@ -41,9 +41,8 @@ Every step up to `c_0_13` is sound: `c_0_12` is `c_0_9` at `X4 := $false`, and
 `c_0_13` is `f (λZ0 Z1. $true) X4 X5`, which holds in the model. The bad step is
 `c_0_14`: it rewrites `c_0_12`, `~ f (λZ0 Z1. Z0) $false X4`, with the unit
 `c_0_13`. That needs `f (λZ0 Z1. $true) _ _` to *match* `f (λZ0 Z1. Z0) $false X4`,
-and `λZ0 Z1. $true` does not match `λZ0 Z1. Z0`. As printed, the bound variable
-`Z0` has been matched by the constant `$true`; the full trace below shows the
-real parent clause is a different one.
+and `λZ0 Z1. $true` does not match `λZ0 Z1. Z0`. The matcher really did accept the constant
+`$true` against the bound variable `Z0`.
 
 ## Option dependence
 
@@ -66,12 +65,10 @@ bound variable `Z0` has the type `$o`, the same type as `$true`.
 ## Not reproduced from the printed clauses
 
 Giving E the printed clauses `c_0_12` and `c_0_13` (or `c_0_10`, `c_0_11` and
-`c_0_12`) as axioms does **not** reproduce the bad rewrite: E gives up. The
-wrong match depends on how the clauses look inside E when they are derived, for
-example `~($true)` left unnormalized in `c_0_12` as printed. The full trace
-(next section) shows why: the printed parent is not the clause actually used.
+`c_0_12`) as axioms does **not** reproduce the bad rewrite. The original
+problem exercises the fallback matcher during backward rewriting.
 
-## The full trace: the printed proof hides the real parent
+## Why the trace shows a two-literal parent
 
 The derivation printed with `-l4` (every inference, as it happens) shows the
 step behind `c_0_14` differently from the proof object:
@@ -84,35 +81,39 @@ thf(c_0_68, plain, ($false),inference(cn,[status(thm)],[c_0_67])).
 ```
 
 Here `c_0_42`/`c_0_43` contain `f (λZ0 Z1. Z0) (X4 = $true) (X5 = $true)`.
-So the rewrite rule is `c_0_62`: `f (λZ0 Z1. X4) X5 X6 | ~X4`. That is a
-**two-literal** clause, with the free variable `X4` under the lambda (`c_0_62`
-itself is sound). Two things are wrong at once:
+The trace shows `c_0_62` at generation. During forward contraction,
+`ClauseEliminateNakedBooleanVariables` instantiates the negative literal
+`~X4` with `X4 := $true`. The false literal drops out, leaving precisely
+the unit shown as `c_0_13` in the proof. In the fixed run, the final
+saturation output also shows this unit with parent `c_0_62`.
 
-- a non-unit clause is used as a demodulator, as if `~X4` were absent;
-- its left-hand side `f (λZ0 Z1. X4) _ _` is matched onto `f (λZ0 Z1. Z0) _ _`,
-  which needs `X4 := Z0`, a bound variable escaping its binder (capture).
+## Root cause and fix
 
-The proof object prints that parent as the unit `c_0_13`
-`f (λZ0 Z1. $true) X4 X5`. This looks like `X4` printed through a stale binding
-to `$true`, left from an earlier inference. That makes the printed proof look
-like a wrong match of `$true` against `Z0`, which it is not.
+Instrumentation in `term_bw_rw_check` confirmed a unit demodulator.
+`SubstMatchComplete` first tries `SubstComputeMatchHO`, which distinguishes
+bound variables from symbols. On failure it can retry with
+`SubstComputeMatchPattern` in `TERMS/cte_pattern_match_mgu.c`.
 
-Direct tests of the capture alone are **not** refuted (E gives up, correctly),
-with and without the three options:
+After `PruneLambdaPrefix`, the pattern body is `$true` (symbol code 1)
+and the target body is `Z0` (de Bruijn index 1 under two binders).
+The pattern matcher checked the kind when the pattern head was bound,
+but a rigid pattern could fall through to comparing just the two
+`f_code` values. Both bodies have arity zero, so that comparison
+succeeded without further argument checks. Backward rewriting then
+cached an invalid rewrite to `$true`.
 
-```
-thf(g_type, type, g: ($o > $o > $o) > $o).
-thf(unit, axiom, ![X: $o]: (g @ (^[Z0: $o, Z1: $o]: X))).
-thf(neg, axiom, ~ (g @ (^[Z0: $o, Z1: $o]: Z0))).
-```
+Reject a bound target head after handling free and bound pattern heads,
+before comparing rigid symbol codes. This preserves legitimate variable
+matches and comparisons between bound heads.
 
-and the same with `$i` and one bound variable. Nor is giving E the clauses
-`c_0_10`–`c_0_13` from the proof object. So the fault needs the clause state of
-the real run: a variable of type `$o` that is both a literal (`~X4`) and the
-body of a lambda, plausibly simplified or instantiated during
-`--unif-mode=multi` and then indexed as a unit. Next step: break in the
-demodulator index insertion (`ccl_pdtrees.c`) for this clause, or bisect with
-the other boolean options.
+## Verification
+
+Run `bash bugs/bug010-lambda-order-unsound-rewrite.sh` after building
+`PROVER/eprover-ho`. The original case now gives `GaveUp` (three runs),
+as does the `$o > $i > $o` variant. As a positive control, asserting
+and denying `g (λZ0 Z1. Z0)` gives `Unsatisfiable`. Changing the positive
+body to `Z1` or `$true` gives `GaveUp`. E's `classify_no_proof` excludes
+higher-order problems from the `Satisfiable` outcome.
 
 ## How it was found
 
