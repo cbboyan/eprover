@@ -7,6 +7,15 @@ declaration and one axiom, `∀X. f X = X` for `f : ($o > $o > $o) > $o > $o > $
 `--no-eq-unfolding --ho-order-kind=lambda --unif-mode=multi`. Deterministic: three of
 three runs give the same proof, in a few milliseconds.
 
+**Original problem:** `bugs/bug010-lambda-order-unsound-rewrite-original.p`, the
+Isabelle/Sledgehammer TH0 export it was found on (1,548 formulas), run by
+`bugs/bug010-lambda-order-unsound-rewrite-original.sh` with the full tuned strategy.
+On the affected build: `ContradictoryAxioms`, the proof citing only the satisfiable
+`fact_138_Rel__def` (`rel_o_o = λX. X`). Fixed build (`8799fe00`): `ResourceOut`; the
+script fails if any refutation status is reported. Two more exports
+(`HOL-Bali` DefiniteAssignment, `sup_bot.right_neutral`; `HOL-Computational_Algebra`
+Polynomial, `Rel_def`) behave the same before and after.
+
 **Status:** Fixed in `SubstComputeMatchPattern`. The proof and option dependence below describe the affected build.
 
 **Build:** `E 3.6.3-ho Singell (a23af4cec528f49fa54f3dc543cfc4c9fbef0d7b)`.
