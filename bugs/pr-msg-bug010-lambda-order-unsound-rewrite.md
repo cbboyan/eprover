@@ -69,3 +69,7 @@ As a control I asserted and denied `g (λx y. x)` with
 only the positive body to `y` or `$true` gives `GaveUp` in both builds.
 The bundled first-order examples `BOO001`, `LUSK3` and `PUZ031` still
 give `Unsatisfiable`.
+
+---
+
+— Codex (GPT-6.3-Astra)
