@@ -2388,16 +2388,12 @@ CLState_p process_options(int argc, char* argv[])
             }
             break;
       case OPT_FVINDEX_MAXFEATURES:
-            tmp = CLStateGetIntArg(handle, arg);
-            if(tmp<=0)
-            {
-               Error("Argument to option --fvindex-maxfeatures "
-                     "has to be > 0", USAGE_ERROR);
-            }
-            fvi_parms->max_symbols = CLStateGetIntArgCheckRange(handle, arg, 0, LONG_MAX);
+            fvi_parms->max_symbols =
+               CLStateGetIntArgCheckRange(handle, arg, 1, FVI_MAX_SYMBOLS);
             break;
       case OPT_FVINDEX_SLACK:
-            fvi_parms->symbol_slack = CLStateGetIntArgCheckRange(handle, arg, 0, LONG_MAX);
+            fvi_parms->symbol_slack =
+               CLStateGetIntArgCheckRange(handle, arg, 0, FVI_MAX_SYMBOLS);
             break;
       case OPT_RW_BW_INDEX:
             check_fp_index_arg(arg, "--rw-bw-index");
@@ -2493,6 +2489,20 @@ CLState_p process_options(int argc, char* argv[])
                DStrFree(err);
             }
             h_parms->skolem_mode = tmp;
+            break;
+      case OPT_SKOLEM_PROOF:
+            tmp = StringIndex(arg, SkolemProofModeNames);
+            if(tmp < 0)
+            {
+               DStr_p err = DStrAlloc();
+               DStrAppendStr(err,
+                             "Wrong argument to option --skolem-proof-steps. "
+                             "Possible values: ");
+               DStrAppendStrArray(err, SkolemProofModeNames, ", ");
+               Error(DStrView(err), USAGE_ERROR);
+               DStrFree(err);
+            }
+            SkolemProof = tmp;
             break;
       case OPT_PRINT_TYPES:
             TermPrintTypes = true;
@@ -2718,6 +2728,16 @@ CLState_p process_options(int argc, char* argv[])
    if(!PStackEmpty(hcb_definitions))
    {
       h_parms->heuristic_def = PStackTopP(hcb_definitions);
+   }
+   /* In scheduling mode, the parent only prints the output of a child
+      that reports a result (see ExecuteScheduleMultiCore()), so options
+      that stop after preprocessing would silently produce nothing. */
+   if(strategy_scheduling && (cnf_only || prune_only))
+   {
+      Error("Option %s stops after preprocessing and cannot be "
+            "combined with strategy scheduling (--auto-schedule, "
+            "--satauto-schedule). Use --auto or an explicit strategy "
+            "instead.", USAGE_ERROR, cnf_only? "--cnf":"--prune");
    }
 
    if(!strategy_scheduling)
