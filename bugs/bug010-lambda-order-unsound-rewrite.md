@@ -41,8 +41,9 @@ Every step up to `c_0_13` is sound: `c_0_12` is `c_0_9` at `X4 := $false`, and
 `c_0_13` is `f (λZ0 Z1. $true) X4 X5`, which holds in the model. The bad step is
 `c_0_14`: it rewrites `c_0_12`, `~ f (λZ0 Z1. Z0) $false X4`, with the unit
 `c_0_13`. That needs `f (λZ0 Z1. $true) _ _` to *match* `f (λZ0 Z1. Z0) $false X4`,
-and `λZ0 Z1. $true` does not match `λZ0 Z1. Z0`: the bound variable `Z0` has been
-matched by the constant `$true`.
+and `λZ0 Z1. $true` does not match `λZ0 Z1. Z0`. As printed, the bound variable
+`Z0` has been matched by the constant `$true`; the full trace below shows the
+real parent clause is a different one.
 
 ## Option dependence
 
@@ -67,10 +68,51 @@ bound variable `Z0` has the type `$o`, the same type as `$true`.
 Giving E the printed clauses `c_0_12` and `c_0_13` (or `c_0_10`, `c_0_11` and
 `c_0_12`) as axioms does **not** reproduce the bad rewrite: E gives up. The
 wrong match depends on how the clauses look inside E when they are derived, for
-example `~($true)` left unnormalized in `c_0_12` as printed. This points at
-matching or indexing (`SubstComputeMatchHO`, or the perfect discrimination tree
-in `ccl_pdtrees.c`) for a term whose lambda body is a de Bruijn variable of type
-`$o` against `$true`. This is a guess, not checked.
+example `~($true)` left unnormalized in `c_0_12` as printed. The full trace
+(next section) shows why: the printed parent is not the clause actually used.
+
+## The full trace: the printed proof hides the real parent
+
+The derivation printed with `-l4` (every inference, as it happens) shows the
+step behind `c_0_14` differently from the proof object:
+
+```
+thf(c_0_62, plain, ![X4:$o, X5:$o, X6:$o]:(((f @ (^[Z0:$o, Z1:$o]:((X4))) @ ((X5)) @ ((X6)))|~((X4)))),inference(pm,[status(thm)],[c_0_57,c_0_13])).
+thf(c_0_66, plain, ($true),inference(rw, [status(thm)],[c_0_42,c_0_62])).
+thf(c_0_67, plain, ~(($true)),inference(rw, [status(thm)],[c_0_43,c_0_62])).
+thf(c_0_68, plain, ($false),inference(cn,[status(thm)],[c_0_67])).
+```
+
+Here `c_0_42`/`c_0_43` contain `f (λZ0 Z1. Z0) (X4 = $true) (X5 = $true)`.
+So the rewrite rule is `c_0_62`: `f (λZ0 Z1. X4) X5 X6 | ~X4`. That is a
+**two-literal** clause, with the free variable `X4` under the lambda (`c_0_62`
+itself is sound). Two things are wrong at once:
+
+- a non-unit clause is used as a demodulator, as if `~X4` were absent;
+- its left-hand side `f (λZ0 Z1. X4) _ _` is matched onto `f (λZ0 Z1. Z0) _ _`,
+  which needs `X4 := Z0`, a bound variable escaping its binder (capture).
+
+The proof object prints that parent as the unit `c_0_13`
+`f (λZ0 Z1. $true) X4 X5`. This looks like `X4` printed through a stale binding
+to `$true`, left from an earlier inference. That makes the printed proof look
+like a wrong match of `$true` against `Z0`, which it is not.
+
+Direct tests of the capture alone are **not** refuted (E gives up, correctly),
+with and without the three options:
+
+```
+thf(g_type, type, g: ($o > $o > $o) > $o).
+thf(unit, axiom, ![X: $o]: (g @ (^[Z0: $o, Z1: $o]: X))).
+thf(neg, axiom, ~ (g @ (^[Z0: $o, Z1: $o]: Z0))).
+```
+
+and the same with `$i` and one bound variable. Nor is giving E the clauses
+`c_0_10`–`c_0_13` from the proof object. So the fault needs the clause state of
+the real run: a variable of type `$o` that is both a literal (`~X4`) and the
+body of a lambda, plausibly simplified or instantiated during
+`--unif-mode=multi` and then indexed as a unit. Next step: break in the
+demodulator index insertion (`ccl_pdtrees.c`) for this clause, or bisect with
+the other boolean options.
 
 ## How it was found
 
