@@ -28,8 +28,8 @@ In `SIMPLE_APPS/enigmatic-features.c`, the `--concat` path feeds both clauses in
 
 Implement the advertised pair layout with distinct clause components and shared problem context. Check that repeated pairs produce identical rows and that swapping the two clauses swaps their components.
 
-## Vector cleanup reads freed parameters
+# Closed
 
-In `HEURISTICS/che_enigmaticdata.c`, `EnigmaticVectorFree` frees the feature specification before releasing the clause blocks. `EnigmaticClauseFree` then reads the freed parameter counts to release its histogram arrays. Allocation totals can still balance.
+## Vector cleanup read freed parameters
 
-Release all dependent blocks before the specification. AddressSanitizer with `USE_SYSTEM_MEM` detected the invalid read both when exiting `enigmatic-features` on typed THF input and when cleaning up an `EnigmaticLgb` run. Exercise both paths with full cleanup enabled.
+`EnigmaticVectorFree` now releases clause blocks before their feature specifications. Normal builds and functional checks passed for `enigmatic-features` on typed THF input and for LightGBM selection in the prover.

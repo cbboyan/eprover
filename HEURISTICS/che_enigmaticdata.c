@@ -1110,10 +1110,6 @@ EnigmaticVector_p EnigmaticVectorAlloc(EnigmaticFeatures_p features)
 
 void EnigmaticVectorFree(EnigmaticVector_p junk)
 {
-   if (junk->features)
-   {
-      EnigmaticFeaturesFree(junk->features);
-   }
    if (junk->clause)
    {
       EnigmaticClauseFree(junk->clause);
@@ -1137,6 +1133,10 @@ void EnigmaticVectorFree(EnigmaticVector_p junk)
    if (junk->theory)
    {
       EnigmaticClauseFree(junk->theory);
+   }
+   if (junk->features)
+   {
+      EnigmaticFeaturesFree(junk->features);
    }
    EnigmaticVectorCellFree(junk);
 }
