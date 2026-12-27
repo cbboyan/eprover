@@ -2040,7 +2040,7 @@ void ProofLogAxioms(ClauseSet_p unprocessed)
       while(j < n && entries[j].form_id == cur_form_id)
       {
          fprintf(ProofLog, "COPY %ld: %ld\n", entries[j].arch_perm_id, entries[j].perm_id);
-         FREE(entries[j].formula);
+         free(entries[j].formula);
          j++;
       }
       i = j;
@@ -2077,9 +2077,24 @@ void ProofLogReset(void)
 {
    for(int i = 0; i < pl_buf_len; i++)
    {
-      FREE(pl_buf[i].formula);
+      free(pl_buf[i].formula);
    }
    pl_buf_len = 0;
+}
+
+void ProofLogClose(void)
+{
+   ProofLogReset();
+   if(pl_buf)
+   {
+      FREE(pl_buf);
+      pl_buf_cap = 0;
+   }
+   if(ProofLog)
+   {
+      fclose(ProofLog);
+      ProofLog = NULL;
+   }
 }
 
 

@@ -946,7 +946,7 @@ void ProofStateEnigmaticInit(ProofState_p state, OCB_p ocb,
       char* gen_model, double gen_threshold,
       FILE* map_out, FILE* buckets_out)
 {
-   if ((!sel_features) && (!gen_model)) { return; }
+   if ((!sel_features) && (!gen_features) && (!gen_model)) { return; }
 
    EnigmaticSetting_p enigmatic = EnigmaticSettingAlloc();
    enigmatic->buckets_out = buckets_out;

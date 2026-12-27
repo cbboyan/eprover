@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Fixed leaks when reapplying ENIGMA feature options and using generation
+  features alone. Fixed proof log cleanup and an assertion failure in
+  debug builds without --proof-log-debug.
+
 - Updated ENIGMA to E 3.6.6. The top-level build now builds both
   ENIGMA tools. Adapted clause guidance, training output and proof
   logging to the new feature vectors and derivation records.

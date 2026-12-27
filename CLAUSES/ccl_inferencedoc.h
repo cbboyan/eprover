@@ -226,6 +226,7 @@ void    DocClauseApplyDefs(FILE* out, long level, Clause_p clause,
 
 void ProofLogAxioms(ClauseSet_p axioms);
 void ProofLogCopy(long old_perm_id, long new_perm_id);
+void ProofLogClose(void);
 void ProofLogReset(void);
 void ProofLogAdd(char kind, long perm_id, int lits, Clause_p clause);
 void ProofLogFlush(long given_perm_id, int given_lits, Clause_p given_clause);

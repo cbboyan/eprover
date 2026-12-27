@@ -1517,6 +1517,7 @@ static void print_final_stats(ProverRun_p run)
 static void prover_cleanup(ProverRun_p run)
 {
 #ifndef FAST_EXIT
+   ProofLogClose();
    if(run->spec_limits)
    {  /* Left over if the run stopped during strategy selection */
       SpecLimitsCellFree(run->spec_limits);
@@ -2775,10 +2776,24 @@ CLState_p process_options(int argc, char* argv[])
             h_parms->preinstantiate_induction = CLStateGetBoolArg(handle, arg);
             break;
       case OPT_ENIGMATIC_SEL_FEATURES:
-            enigmatic_sel_features = EnigmaticFeaturesParse(arg);
+            if(first_pass)
+            {
+               if(enigmatic_sel_features)
+               {
+                  EnigmaticFeaturesFree(enigmatic_sel_features);
+               }
+               enigmatic_sel_features = EnigmaticFeaturesParse(arg);
+            }
             break;
       case OPT_ENIGMATIC_GEN_FEATURES:
-            enigmatic_gen_features = EnigmaticFeaturesParse(arg);
+            if(first_pass)
+            {
+               if(enigmatic_gen_features)
+               {
+                  EnigmaticFeaturesFree(enigmatic_gen_features);
+               }
+               enigmatic_gen_features = EnigmaticFeaturesParse(arg);
+            }
             break;
       case OPT_ENIGMATIC_GEN_MODEL:
             enigmatic_gen_model = arg;
@@ -2787,10 +2802,16 @@ CLState_p process_options(int argc, char* argv[])
             enigmatic_gen_threshold = CLStateGetFloatArgCheckRange(handle, arg, 0, 1);
             break;
       case OPT_ENIGMATIC_OUTPUT_MAP:
-            enigmatic_map_out = fopen(arg, "w");
+            if(first_pass)
+            {
+               enigmatic_map_out = fopen(arg, "w");
+            }
             break;
       case OPT_ENIGMATIC_OUTPUT_BUCKETS:
-            enigmatic_buckets_out = fopen(arg, "w");
+            if(first_pass)
+            {
+               enigmatic_buckets_out = fopen(arg, "w");
+            }
             break;
       case OPT_PROOF_LOG:
             proof_log_name = arg;
