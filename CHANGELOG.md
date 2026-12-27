@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Fixed ENIGMA feature defaults leaking between selection and generation
+  models. Blocks within one feature specification still share defaults.
+
 - Fixed leaks when reapplying ENIGMA feature options and using generation
   features alone. Fixed proof log cleanup and an assertion failure in
   debug builds without --proof-log-debug.

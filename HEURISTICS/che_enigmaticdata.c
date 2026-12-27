@@ -256,13 +256,13 @@ static void parse_vert(
    }
 }
 
-static EnigmaticParams_p parse_block(char** spec)
+typedef struct
 {
-   static long default_count = EDV_COUNT;
-   static long default_length = EDV_LENGTH;
-   static long default_min_length = EDV_MIN_LENGTH;
-   static long default_base = EDV_BASE;
+   long count, length, min_length, base;
+} FeatureDefaults;
 
+static EnigmaticParams_p parse_block(char** spec, FeatureDefaults* defs)
+{
    if (**spec != '(') 
    { 
       return NULL; 
@@ -285,13 +285,13 @@ static EnigmaticParams_p parse_block(char** spec)
          case 'a': params->anonymous = true; break;
          case 'u': params->unified_hashing = true; break;
          case 't': params->use_types = true; break;
-         case 'x': parse_one(spec, 'c', &params->count_var, &default_count); break;
-         case 's': parse_one(spec, 'c', &params->count_sym, &default_count); break;
-         case 'r': parse_one(spec, 'c', &params->count_arity, &default_count); break;
-         case 'v': parse_vert(spec, params, &default_length, &default_min_length, &default_base); break;
-         case 'h': parse_one(spec, 'b', &params->base_horiz, &default_base); break;
-         case 'c': parse_one(spec, 'b', &params->base_count, &default_base); break;
-         case 'd': parse_one(spec, 'b', &params->base_depth, &default_base); break;
+         case 'x': parse_one(spec, 'c', &params->count_var, &defs->count); break;
+         case 's': parse_one(spec, 'c', &params->count_sym, &defs->count); break;
+         case 'r': parse_one(spec, 'c', &params->count_arity, &defs->count); break;
+         case 'v': parse_vert(spec, params, &defs->length, &defs->min_length, &defs->base); break;
+         case 'h': parse_one(spec, 'b', &params->base_horiz, &defs->base); break;
+         case 'c': parse_one(spec, 'b', &params->base_count, &defs->base); break;
+         case 'd': parse_one(spec, 'b', &params->base_depth, &defs->base); break;
          default:
             Error("ENIGMA: Invalid feature specifier (unknown argument name '%c').",
                   USAGE_ERROR, arg);
@@ -742,6 +742,8 @@ EnigmaticFeatures_p EnigmaticFeaturesParse(char* spec)
 {
    EnigmaticFeatures_p features = EnigmaticFeaturesAlloc();
    EnigmaticParams_p defaults = NULL;
+   /* Defaults carry across blocks of one specification only. */
+   FeatureDefaults defs = {EDV_COUNT, EDV_LENGTH, EDV_MIN_LENGTH, EDV_BASE};
    features->spec = DStrAlloc();
    DStrAppendStr(features->spec, spec);
 
@@ -758,7 +760,7 @@ EnigmaticFeatures_p EnigmaticFeaturesParse(char* spec)
             if (features->offset_clause == 0) { Error("ENIGMATIC: Multiple '%c' blocks are not allowed.", OTHER_ERROR, *spec); }
             parse_expect(&spec, 'C');
             features->offset_clause = 0;
-            features->clause = parse_block(&spec); 
+            features->clause = parse_block(&spec, &defs);
             if (!features->clause)
             {
                features->clause = EnigmaticParamsAlloc();
@@ -770,7 +772,7 @@ EnigmaticFeatures_p EnigmaticFeaturesParse(char* spec)
             if (features->offset_mother == 0) { Error("ENIGMATIC: Multiple '%c' blocks are not allowed.", OTHER_ERROR, *spec); }
             parse_expect(&spec, 'M');
             features->offset_mother = 0;
-            features->mother = parse_block(&spec);
+            features->mother = parse_block(&spec, &defs);
             if ((!features->mother) && (defaults))
             {
               features->mother = EnigmaticParamsCopy(defaults);
@@ -781,7 +783,7 @@ EnigmaticFeatures_p EnigmaticFeaturesParse(char* spec)
             if (features->offset_father == 0) { Error("ENIGMATIC: Multiple '%c' blocks are not allowed.", OTHER_ERROR, *spec); }
             parse_expect(&spec, 'F');
             features->offset_father = 0;
-            features->father = parse_block(&spec);
+            features->father = parse_block(&spec, &defs);
             if ((!features->father) && (defaults))
             {
               features->father = EnigmaticParamsCopy(defaults);
@@ -792,7 +794,7 @@ EnigmaticFeatures_p EnigmaticFeaturesParse(char* spec)
             if (features->offset_spirit == 0) { Error("ENIGMATIC: Multiple '%c' blocks are not allowed.", OTHER_ERROR, *spec); }
             parse_expect(&spec, 'S');
             features->offset_spirit = 0;
-            features->spirit = parse_block(&spec);
+            features->spirit = parse_block(&spec, &defs);
             if ((!features->spirit) && (defaults))
             {
               features->spirit = EnigmaticParamsCopy(defaults);
@@ -803,7 +805,7 @@ EnigmaticFeatures_p EnigmaticFeaturesParse(char* spec)
             if (features->offset_goal == 0) { Error("ENIGMATIC: Multiple '%c' blocks are not allowed.", OTHER_ERROR, *spec); }
             parse_expect(&spec, 'G');
             features->offset_goal = 0;
-            features->goal = parse_block(&spec); 
+            features->goal = parse_block(&spec, &defs);
             if ((!features->goal) && (defaults)) 
             { 
                features->goal = EnigmaticParamsCopy(defaults); 
@@ -814,7 +816,7 @@ EnigmaticFeatures_p EnigmaticFeaturesParse(char* spec)
             if (features->offset_theory == 0) { Error("ENIGMATIC: Multiple '%c' blocks are not allowed.", OTHER_ERROR, *spec); }
             parse_expect(&spec, 'T');
             features->offset_theory = 0;
-            features->theory = parse_block(&spec); 
+            features->theory = parse_block(&spec, &defs);
             if ((!features->theory) && (defaults)) 
             { 
                features->theory = EnigmaticParamsCopy(defaults); 
