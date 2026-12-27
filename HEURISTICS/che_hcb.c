@@ -168,6 +168,8 @@ void HeuristicParmsInitialize(HeuristicParms_p handle)
    handle->eqdef_incrlimit               = DEFAULT_EQDEF_INCRLIMIT;
    handle->formula_def_limit             = 24;
    handle->miniscope_limit               = DEFAULT_MINISCOPE_LIMIT;
+   handle->miniscope_mode                = DEFAULT_MINISCOPE_MODE;
+   handle->skolem_mode                   = DEFAULT_SKOLEM_MODE;
    handle->sine                          = NULL;
 
    handle->add_goal_defs_pos             = false;
@@ -235,6 +237,7 @@ void HeuristicParmsInitialize(HeuristicParms_p handle)
    handle->diseq_decomp_maxarity         = LONG_MAX;
 
    strcpy(handle->rw_bw_index_type, DEFAULT_RW_BW_INDEX_NAME);
+   handle->rw_bw_legacy_depth            = false;
    strcpy(handle->pm_from_index_type, DEFAULT_PM_FROM_INDEX_NAME);
    strcpy(handle->pm_into_index_type, DEFAULT_PM_INTO_INDEX_NAME);
 
@@ -253,8 +256,6 @@ void HeuristicParmsInitialize(HeuristicParms_p handle)
    handle->watchlist_is_static           = false;
    handle->use_tptp_sos                  = false;
    handle->presat_interreduction         = false;
-   handle->detsort_bw_rw                 = false;
-   handle->detsort_tmpset                = false;
 
    handle->arg_cong                      = AllLits;
    handle->neg_ext                       = NoLits;
@@ -350,6 +351,10 @@ void HeuristicParmsPrint(FILE* out, HeuristicParms_p handle)
    fprintf(out, "   eqdef_incrlimit:                %ld\n", handle->eqdef_incrlimit);
    fprintf(out, "   formula_def_limit:              %ld\n", handle->formula_def_limit);
    fprintf(out, "   miniscope_limit:                %ld\n", handle->miniscope_limit);
+   fprintf(out, "   miniscope_mode:                 %s\n",
+           MiniScopeModeNames[handle->miniscope_mode]);
+   fprintf(out, "   skolem_mode:                    %s\n",
+           SkolemModeNames[handle->skolem_mode]);
 
    fprintf(out, "   sine:                           \"%s\"\n", handle->sine ? handle->sine : "None");
    fprintf(out, "   add_goal_defs_pos:             %s\n", BOOL2STR(handle->add_goal_defs_pos));
@@ -444,6 +449,7 @@ void HeuristicParmsPrint(FILE* out, HeuristicParms_p handle)
    fprintf(out, "   diseq_decomp_maxarity:          %ld\n", handle->diseq_decomp_maxarity);
 
    fprintf(out, "   rw_bw_index_type:               %s\n", handle->rw_bw_index_type);
+   fprintf(out, "   rw_bw_legacy_depth:             %s\n", BOOL2STR(handle->rw_bw_legacy_depth));
    fprintf(out, "   pm_from_index_type:             %s\n", handle->pm_from_index_type);
    fprintf(out, "   pm_into_index_type:             %s\n", handle->pm_into_index_type);
 
@@ -475,10 +481,6 @@ void HeuristicParmsPrint(FILE* out, HeuristicParms_p handle)
            BOOL2STR(handle->use_tptp_sos));
    fprintf(out, "   presat_interreduction:          %s\n",
            BOOL2STR(handle->presat_interreduction));
-   fprintf(out, "   detsort_bw_rw:                  %s\n",
-           BOOL2STR(handle->detsort_bw_rw));
-   fprintf(out, "   detsort_tmpset:                 %s\n",
-           BOOL2STR(handle->detsort_tmpset));
 
    fprintf(out, "   arg_cong:                       %s\n",
            EIT2STR(handle->arg_cong));
@@ -581,6 +583,8 @@ bool HeuristicParmsParseInto(Scanner_p in,
 
    PARSE_INT(formula_def_limit);
    PARSE_INT(miniscope_limit);
+   PARSE_IDENT_NO(miniscope_mode, MiniScopeModeNames);
+   PARSE_IDENT_NO(skolem_mode, SkolemModeNames);
    PARSE_STRING(sine);
 
    PARSE_BOOL(add_goal_defs_pos);
@@ -687,6 +691,7 @@ bool HeuristicParmsParseInto(Scanner_p in,
    PARSE_INT(diseq_decomp_maxarity);
 
    PARSE_IDENT_INTO(rw_bw_index_type, MAX_PM_INDEX_NAME_LEN);
+   PARSE_BOOL(rw_bw_legacy_depth);
    PARSE_IDENT_INTO(pm_from_index_type, MAX_PM_INDEX_NAME_LEN);
    PARSE_IDENT_INTO(pm_into_index_type, MAX_PM_INDEX_NAME_LEN);
 
@@ -707,8 +712,9 @@ bool HeuristicParmsParseInto(Scanner_p in,
    PARSE_BOOL(watchlist_is_static);
    PARSE_BOOL(use_tptp_sos);
    PARSE_BOOL(presat_interreduction);
-   PARSE_BOOL(detsort_bw_rw);
-   PARSE_BOOL(detsort_tmpset);
+   /* Obsolete, still accepted in strategies from older versions */
+   PARSE_OBSOLETE_BOOL(detsort_bw_rw);
+   PARSE_OBSOLETE_BOOL(detsort_tmpset);
 
 
    PARSE_STRING_AND_CONVERT(arg_cong, str2eit);

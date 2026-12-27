@@ -26,6 +26,7 @@ Changes
 #define CHE_WFCB_ADMIN
 
 #include <che_clauseweight.h>
+#include <che_gdweight.h>
 #include <che_dagweight.h>
 #include <che_varweights.h>
 #include <che_funweights.h>
@@ -67,8 +68,6 @@ typedef struct wfcbadmincell
 
 #define WFCBAdminCellAlloc() (WFCBAdminCell*)SizeMalloc(sizeof(WFCBAdminCell))
 #define WFCBAdminCellFree(junk)         SizeFree(junk, sizeof(WFCBAdminCell))
-
-extern char* WeightFunParseFunNames[];
 
 WFCBAdmin_p WFCBAdminAlloc(void);
 void        WFCBAdminFree(WFCBAdmin_p junk);

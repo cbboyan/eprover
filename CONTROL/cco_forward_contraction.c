@@ -47,9 +47,11 @@
 //
 // Function: forward_contract_keep()
 //
-//   Apply all forward-contracting inferences to clause. Return NULL
-//   if it becomes trivialredundant, a FVPackedClause containing it
-//   otherwise. Does not delete clause. Subsumed and trivial clauses
+//   Apply all forward-contracting inferences to clause. Return false
+//   if it becomes trivial or redundant, true otherwise. In the latter
+//   case, the clause has its own feature vector for the indices of
+//   the processed clauses (if they are FV-indexed and the clause is
+//   not empty). Does not delete clause. Subsumed and trivial clauses
 //   are counted in the cells pointed to by the 4th and 5th
 //   argument. Provide dummies to avoid this.
 //
@@ -59,15 +61,14 @@
 //
 /----------------------------------------------------------------------*/
 
-static FVPackedClause_p forward_contract_keep(ProofState_p state, ProofControl_p
-                                              control, Clause_p clause, unsigned long*
-                                              subsumed_count, unsigned long* trivial_count,
-                                              bool non_unit_subsumption,
-                                              bool context_sr,
-                                              bool condense,
-                                              RewriteLevel level)
+static bool forward_contract_keep(ProofState_p state, ProofControl_p
+                                  control, Clause_p clause, unsigned long*
+                                  subsumed_count, unsigned long* trivial_count,
+                                  bool non_unit_subsumption,
+                                  bool context_sr,
+                                  bool condense,
+                                  RewriteLevel level)
 {
-   FVPackedClause_p pclause;
    bool trivial = false;
 
    assert(clause);
@@ -79,26 +80,26 @@ static FVPackedClause_p forward_contract_keep(ProofState_p state, ProofControl_p
       // ClausePrint(stderr, clause, true);
       // fprintf(stderr, ".\n");
       trivial = ForwardModifyClause(state, control, clause,
-                                    context_sr, condense, level);
+                                    context_sr, condense, true, level);
       // fprintf(stderr, "after rw: ");
       // ClausePrint(stderr, clause, true);
       // fprintf(stderr, ".\n");
       if(trivial)
       {
          (*trivial_count)++;
-         return NULL;
+         return false;
       }
 
-      if(BooleanSimplification(clause))
+      if(BooleanSimplification(clause, state->step_archive))
       {
          (*trivial_count)++;
-         return NULL;
+         return false;
       }
 
       if(ClauseIsEmpty(clause) ||
          (problemType == PROBLEM_HO && ResolveFlexClause(clause)))
       {
-         return FVIndexPackClause(clause, NULL);
+         return true;
       }
 
       if(control->ac_handling_active && ClauseIsACRedundant(clause))
@@ -109,14 +110,14 @@ static FVPackedClause_p forward_contract_keep(ProofState_p state, ProofControl_p
              !EqnIsOriented(clause->literals)))
          {
             (*trivial_count)++;
-            return NULL;
+            return false;
          }
          ClauseSetProp(clause, CPNoGeneration);
       }
       if(ClauseIsTautology(state->tmp_terms, clause))
       {
          (*trivial_count)++;
-         return NULL;
+         return false;
       }
       //printf("Weirdo: ");
       //ClauseTSTPPrint(stdout, clause, true, true);
@@ -126,27 +127,28 @@ static FVPackedClause_p forward_contract_keep(ProofState_p state, ProofControl_p
 
       if(problemType==PROBLEM_HO)
       {
-         if(ClauseEliminateNakedBooleanVariables(clause))
+         if(ClauseEliminateNakedBooleanVariables(clause, state->step_archive))
          {
             (*trivial_count)++;
-            return NULL;
+            return false;
          }
       }
-      pclause = ForwardSubsumption(state, clause, subsumed_count,
-                                   non_unit_subsumption);
-      if(!pclause)
+      if(ForwardSubsumption(state, clause, subsumed_count,
+                            non_unit_subsumption))
       {
-         return NULL;
+         return false;
       }
       if(context_sr && ClauseLiteralNumber(clause) > 1)
       {
+         /* The clause may change, so the feature vector is
+            recomputed */
+         ClauseDropFeatureVector(clause);
          state->context_sr_count +=
             ClauseContextualSimplifyReflect(state->processed_non_units,
-                                            clause);
+                                            clause, state->step_archive);
          ClauseSubsumeOrderSortLits(clause);
-         pclause = FVIndexPackClause(FVUnpackClause(pclause),
-                                state->processed_non_units->fvindex);
-
+         ClauseComputeFeatureVector(clause,
+                                    state->processed_non_units->fvindex);
       }
    }
    else /* !control->enable_given_forward_simpl -- this is just a
@@ -154,16 +156,23 @@ static FVPackedClause_p forward_contract_keep(ProofState_p state, ProofControl_p
    {
       if(ClauseIsEmpty(clause))
       {
-         return FVIndexPackClause(clause, NULL);
+         return true;
       }
       clause->weight = ClauseStandardWeight(clause);
-      pclause = FVIndexPackClause(clause, state->processed_non_units->fvindex);
+      ClauseComputeFeatureVector(clause, state->processed_non_units->fvindex);
+   }
+   /* Subsumption with clause as subsumer needs subsumption-ordered
+      literals. Not every path above sorts them (e.g. without
+      enable_given_forward_simpl). */
+   if(!ClauseIsSubsumeOrdered(clause))
+   {
+      ClauseSubsumeOrderSortLits(clause);
    }
    ClauseDelProp(clause, CPIsOriented);
    DoLiteralSelection(control, clause);
    ClauseCondMarkMaximalTerms(control->ocb, clause);
 
-   return pclause;
+   return true;
 }
 
 
@@ -177,30 +186,31 @@ static FVPackedClause_p forward_contract_keep(ProofState_p state, ProofControl_p
 // Function: ForwadSubsumption()
 //
 //   Try to subsume clause with clauses in state->processed*. Return
-//   NULL if this succeeds, a FVPackedClause containing clause
-//   otherwise. Note that clause is _not_ deleted in either case!
+//   true if this succeeds. Otherwise return false, and the clause
+//   has its own feature vector for the indices of the processed
+//   clauses (if they are FV-indexed). Note that clause is _not_
+//   deleted in either case!
 //
 // Global Variables: -
 //
-// Side Effects    : Sets clause->weight
+// Side Effects    : Sets clause->weight and clause->feature_vec
 //
 /----------------------------------------------------------------------*/
 
-FVPackedClause_p ForwardSubsumption(ProofState_p state,
-                                            Clause_p clause,
-                                            unsigned long* subsumed_count,
-                                            bool non_unit_subsumption)
+bool ForwardSubsumption(ProofState_p state,
+                        Clause_p clause,
+                        unsigned long* subsumed_count,
+                        bool non_unit_subsumption)
 {
-   FVPackedClause_p pclause;
    Clause_p subsumer = NULL;
 
    clause->weight = ClauseStandardWeight(clause);
-   pclause = FVIndexPackClause(clause, state->processed_non_units->fvindex);
-   if (NoSubsumption)
-   {
-      return pclause;
-   }
+   ClauseComputeFeatureVector(clause, state->processed_non_units->fvindex);
 
+   if(NoSubsumption)
+   {
+      return false;
+   }
    if(clause->pos_lit_no)
    {
       subsumer = UnitClauseSetSubsumesClause(state->processed_pos_eqns, clause);
@@ -213,18 +223,17 @@ FVPackedClause_p ForwardSubsumption(ProofState_p state,
    if(!subsumer && (ClauseLiteralNumber(clause)>1) && non_unit_subsumption)
    {
       ClauseSubsumeOrderSortLits(clause);
-      subsumer = ClauseSetSubsumesFVPackedClause(state->processed_non_units, pclause);
+      subsumer = ClauseSetMultiSetSubsumesClause(state->processed_non_units, clause);
    }
    if(subsumer)
    {
-      DocClauseQuote(GlobalOut, OutputLevel, 6, pclause->clause,
+      DocClauseQuote(GlobalOut, OutputLevel, 6, clause,
                      "subsumed", subsumer);
       (*subsumed_count)++;
-      FVUnpackClause(pclause);
-      ENSURE_NULL(pclause);
-      return NULL;
+      ClauseDropFeatureVector(clause);
+      return true;
    }
-   return pclause;
+   return false;
 }
 
 
@@ -235,7 +244,9 @@ FVPackedClause_p ForwardSubsumption(ProofState_p state,
 // Function: ForwardModifyClause()
 //
 //   Apply all modifying forward-inferences to clause (unless it
-//   becomes trivial). Return true if it does become trivial.
+//   becomes trivial). Return true if it does become trivial. AC
+//   resolution is only applied if ac_resolve is true (and AC
+//   handling is active).
 //
 // Global Variables: -
 //
@@ -248,6 +259,7 @@ bool ForwardModifyClause(ProofState_p state,
                          Clause_p clause,
                          bool context_sr,
                          bool condense,
+                         bool ac_resolve,
                          RewriteLevel level)
 {
    int removed_lits;
@@ -265,37 +277,39 @@ bool ForwardModifyClause(ProofState_p state,
    {
       if(problemType == PROBLEM_HO)
       {
-         NormalizeEquations(clause);
+         NormalizeEquations(clause, state->step_archive);
       }
       state->rw_count +=
          ClauseComputeLINormalform(control->ocb,
                                    state->terms, clause,
                                    state->demods, level,
                                    control->heuristic_parms.prefer_general,
-                                   control->heuristic_parms.lambda_demod);
+                                   control->heuristic_parms.lambda_demod,
+                                   state->step_archive, state->step_sides);
       if(problemType == PROBLEM_HO)
       {
-         NormalizeEquations(clause);
+         NormalizeEquations(clause, state->step_archive);
       }
 
       limited_rw = ClauseQueryProp(clause, CPLimitedRW);
       // DBG_PRINT(stderr, "removing superflous: ", ClausePrintDBG(stderr, clause), ".\n");
-      removed_lits = ClauseRemoveSuperfluousLiterals(clause);
+      removed_lits = ClauseRemoveSuperfluousLiterals(clause,
+                                                     state->step_archive);
       if(removed_lits)
       {
          DocClauseModificationDefault(clause, inf_minimize, NULL);
       }
 
-      if(control->ac_handling_active)
+      if(control->ac_handling_active && ac_resolve)
       {
-         ClauseRemoveACResolved(clause);
+         ClauseRemoveACResolved(clause, state->step_archive);
       }
       if(control->heuristic_parms.local_rw
-         && ClauseLocalRW(control->ocb, clause))
+         && ClauseLocalRW(control->ocb, clause, state->step_archive))
       {
          if(problemType == PROBLEM_HO)
          {
-            NormalizeEquations(clause);
+            NormalizeEquations(clause, state->step_archive);
          }
       }
 
@@ -304,7 +318,7 @@ bool ForwardModifyClause(ProofState_p state,
 
       if(condense)
       {
-         condensed = Condense(clause);
+         condensed = Condense(clause, state->step_archive);
          if(condensed)
          {
             ClauseOrientLiterals(control->ocb, clause);
@@ -326,15 +340,17 @@ bool ForwardModifyClause(ProofState_p state,
       /* Still forward simplification... */
       if(problemType == PROBLEM_HO)
       {
-         NormalizeEquations(clause);
+         NormalizeEquations(clause, state->step_archive);
       }
       if(clause->neg_lit_no)
       {
-         ClausePositiveSimplifyReflect(state->processed_pos_eqns, clause);
+         ClausePositiveSimplifyReflect(state->processed_pos_eqns, clause,
+                                       state->step_archive);
       }
       if(clause->pos_lit_no)
       {
-         ClauseNegativeSimplifyReflect(state->processed_neg_units, clause);
+         ClauseNegativeSimplifyReflect(state->processed_neg_units, clause,
+                                       state->step_archive);
       }
       done = ClauseQueryProp(clause, CPLimitedRW)==limited_rw;
    }
@@ -347,8 +363,9 @@ bool ForwardModifyClause(ProofState_p state,
 // Function: ForwardContractClause()
 //
 //   Apply all forward-contracting inferences to clause. Return NULL
-//   and delete the clause if it becomes trivial, return
-//   FVPackedClause otherwise.
+//   and delete the clause if it becomes trivial, return the clause
+//   (with its own feature vector, see forward_contract_keep())
+//   otherwise.
 //
 // Global Variables: -
 //
@@ -356,30 +373,27 @@ bool ForwardModifyClause(ProofState_p state,
 //
 /----------------------------------------------------------------------*/
 
-FVPackedClause_p ForwardContractClause(ProofState_p state,
-                                       ProofControl_p control,
-                                       Clause_p clause,
-                                       bool non_unit_subsumption,
-                                       bool context_sr,
-                                       bool condense,
-                                       RewriteLevel level)
+Clause_p ForwardContractClause(ProofState_p state,
+                               ProofControl_p control,
+                               Clause_p clause,
+                               bool non_unit_subsumption,
+                               bool context_sr,
+                               bool condense,
+                               RewriteLevel level)
 {
-   FVPackedClause_p res;
-
    assert(clause);
    assert(state);
 
-   res = forward_contract_keep(state, control, clause,
-                               &(state->proc_forward_subsumed_count),
-                               &(state->proc_trivial_count),
-                               non_unit_subsumption, context_sr, condense,
-                               level);
-
-   if(!res)
+   if(!forward_contract_keep(state, control, clause,
+                             &(state->proc_forward_subsumed_count),
+                             &(state->proc_trivial_count),
+                             non_unit_subsumption, context_sr, condense,
+                             level))
    {
       ClauseFree(clause);
+      return NULL;
    }
-   return res;
+   return clause;
 }
 
 /*-----------------------------------------------------------------------
@@ -405,7 +419,6 @@ Clause_p ForwardContractSet(ProofState_p state, ProofControl_p
                             terminate_on_empty)
 {
    Clause_p handle, next;
-   FVPackedClause_p phandle;
 
    assert(state);
    assert(set);
@@ -418,11 +431,11 @@ Clause_p ForwardContractSet(ProofState_p state, ProofControl_p
 
       assert(handle);
 
-      if((phandle = forward_contract_keep(state, control, handle,
-                                          count_eliminated, count_eliminated,
-                                          non_unit_subsumption, false, false, level)))
+      if(forward_contract_keep(state, control, handle,
+                               count_eliminated, count_eliminated,
+                               non_unit_subsumption, false, false, level))
       {
-         FVUnpackClause(phandle);
+         ClauseDropFeatureVector(handle);
          if(terminate_on_empty&&ClauseIsEmpty(handle))
          {
             ClauseSetExtractEntry(handle);

@@ -102,7 +102,9 @@ void EGPCtrlFree(EGPCtrl_p junk)
 //
 // Function: EGPCtrlCleanup()
 //
-//   Clean up: Kill process, close pipe,
+//   Clean up: Close pipe, kill process. The pipe is closed first, so
+//   that a child blocked writing its output into the full pipe gets
+//   an error instead of blocking forever while we wait for it.
 //
 // Global Variables:
 //
@@ -115,6 +117,11 @@ void EGPCtrlCleanup(EGPCtrl_p ctrl)
    int raw_status;
    int respid = -1;
 
+   if(ctrl->fileno != -1)
+   {
+      close(ctrl->fileno);
+      ctrl->fileno = -1;
+   }
    if(ctrl->pid)
    {
       if(kill(ctrl->pid, SIGTERM) == 0)
@@ -125,10 +132,6 @@ void EGPCtrlCleanup(EGPCtrl_p ctrl)
          }
       }
       ctrl->pid = 0;
-   }
-   if(ctrl->fileno != -1)
-   {
-      close(ctrl->fileno);
    }
 }
 
@@ -159,8 +162,11 @@ EGPCtrl_p EGPCtrlCreate(char *name, int cores, rlim_t cpu_limit)
       SysError("pipe failed", SYS_ERROR);
       exit(EXIT_FAILURE);
    }
-   fprintf(GlobalOut, COMCHAR" Starting %s with %jus (%d) cores\n", name, (uintmax_t)cpu_limit, cores);
+   CommentPrint(GlobalOut, " Starting %s with %jus (%d) cores\n", name, (uintmax_t)cpu_limit, cores);
 
+   /* Flush pending output, so that the child does not inherit and
+      later repeat it. */
+   fflush(NULL);
    if((childpid = fork()) <0 )
    {
       SysError("fork failed", SYS_ERROR);
@@ -169,6 +175,11 @@ EGPCtrl_p EGPCtrlCreate(char *name, int cores, rlim_t cpu_limit)
    if(childpid == 0)
    {  // child process
       signal(SIGTERM, SIG_DFL);
+      /* If the parent closes the pipe (see EGPCtrlCleanup()), writes
+         fail with EPIPE, and the child can still terminate its own
+         subprocesses before it exits. The handler only records the
+         broken pipe, so that OutClose() does not report it. */
+      signal(SIGPIPE, ESigPipeHandler);
       dup2(pipefd[1], STDOUT_FILENO);
       close(pipefd[0]);
       close(pipefd[1]);
@@ -264,8 +275,8 @@ bool EGPCtrlGetResult(EGPCtrl_p ctrl, char *buffer, long buf_size)
       {
          ctrl->exit_status = -1; //Aborted or killed (timeout)
       }
-      fprintf(GlobalOut, COMCHAR" %s with pid %d completed with status %d\n",
-              ctrl->name, ctrl->pid, ctrl->exit_status);
+      CommentPrint(GlobalOut, " %s with pid %d completed with status %d\n",
+                   ctrl->name, ctrl->pid, ctrl->exit_status);
       ctrl->pid = 0;
       return true;
    }
@@ -372,24 +383,35 @@ EGPCtrl_p EGPCtrlSetFindProc(EGPCtrlSet_p set, int fd)
 //
 // Function: EGPCtrlSetDeleteProc()
 //
-//   Delete a process from the set.
+//   Delete a process from the set. If kill_proc is true, terminate
+//   it. In any case, close the pipe from it. A forked child calls
+//   this (via EGPCtrlSetFree()) with kill_proc false to drop the
+//   pipes of its siblings. If it kept them open, the parent closing a
+//   pipe would not make a sibling's blocked write fail.
 //
 // Global Variables: -
 //
-// Side Effects    : -
+// Side Effects    : Closes file descriptor, may kill process
 //
 /----------------------------------------------------------------------*/
 
 void EGPCtrlSetDeleteProc(EGPCtrlSet_p set, EGPCtrl_p proc, bool kill_proc)
 {
    NumTree_p cell;
+   EGPCtrl_p handle;
 
    cell = NumTreeExtractEntry(&(set->procs), proc->fileno);
    if(cell)
    {
+      handle = cell->val1.p_val;
       if(kill_proc)
       {
-         EGPCtrlCleanup(cell->val1.p_val);
+         EGPCtrlCleanup(handle);
+      }
+      else if(handle->fileno != -1)
+      {
+         close(handle->fileno);
+         handle->fileno = -1;
       }
       set->cores_reserved -= proc->cores;
       EGPCtrlFree(cell->val1.p_val);
@@ -461,17 +483,17 @@ EGPCtrl_p EGPCtrlSetGetResult(EGPCtrlSet_p set)
 
    maxfd = EGPCtrlSetFDSet(set, &readfds);
 
-   //ELog("Before select (TERM: %d)\n", SigTermCaught);
+   //ELog("Before select (TERM: %d)", SigTermCaught);
    sel_success = select(maxfd+1, &readfds, &writefds, &errorfds, &waittime);
-   //ELog("After select (TERM: %d)\n", SigTermCaught);
+   //ELog("After select (TERM: %d)", SigTermCaught);
    if(sel_success !=-1)
    {
       for(i=0; i<= maxfd && !res; i++)
       {
-         //ELog("Loop %d\n", i);
+         //ELog("Loop %d", i);
          if(FD_ISSET(i, &readfds))
          {
-            //ELog("Readable:\n", i);
+            //ELog("Readable:", i);
             handle = EGPCtrlSetFindProc(set, i);
             eof = EGPCtrlGetResult(handle, set->buffer, EGPCTRL_BUFSIZE);
             if(eof)
@@ -500,7 +522,7 @@ EGPCtrl_p EGPCtrlSetGetResult(EGPCtrlSet_p set)
          }
       }
    }
-   //ELog("After Loop (TERM: %d)\n", SigTermCaught);
+   //ELog("After Loop (TERM: %d)", SigTermCaught);
    return res;
 }
 

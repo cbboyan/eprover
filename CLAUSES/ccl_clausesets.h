@@ -53,13 +53,13 @@ typedef struct clausesetcell
    DStr_p     identifier;
 }ClauseSetCell, *ClauseSet_p;
 
-
+typedef long (*ClauseFunType)(Clause_p);
 
 /*---------------------------------------------------------------------*/
 /*                Exported Functions and Variables                     */
 /*---------------------------------------------------------------------*/
 
-#define CLAUSECELL_DYN_MEM (CLAUSECELL_MEM+3*PTREE_CELL_MEM)
+#define CLAUSECELL_DYN_MEM (CLAUSECELL_MEM+3*ORDSET_CELL_MEM)
 
 #define ClauseSetCellAlloc()    (ClauseSetCell*)SizeMalloc(sizeof(ClauseSetCell))
 #define ClauseSetCellFree(junk) SizeFree(junk, sizeof(ClauseSetCell))
@@ -81,7 +81,6 @@ void        ClauseSetGCMarkTerms(ClauseSet_p set);
 void        ClauseSetInsert(ClauseSet_p set, Clause_p newclause);
 long        ClauseSetInsertSet(ClauseSet_p set, ClauseSet_p from);
 void        ClauseSetPDTIndexedInsert(ClauseSet_p set, Clause_p newclause);
-void        ClauseSetIndexedInsert(ClauseSet_p set, FVPackedClause_p newclause);
 void        ClauseSetIndexedInsertClause(ClauseSet_p set, Clause_p newclause);
 void        ClauseSetIndexedInsertClauseSet(ClauseSet_p set, ClauseSet_p source);
 Clause_p    ClauseSetExtractEntry(Clause_p clause);
@@ -120,6 +119,7 @@ SysDate     ClauseSetListGetMaxDate(ClauseSet_p *demodulators, int
                 limit);
 Clause_p    ClauseSetFind(ClauseSet_p set, Clause_p clause);
 Clause_p    ClauseSetFindById(ClauseSet_p set, long ident);
+long        ClauseSetApplyFun(ClauseSet_p set, ClauseFunType fun);
 void        ClauseSetRemoveEvaluations(ClauseSet_p set);
 long        ClauseSetFilterTrivial(ClauseSet_p set);
 long        ClauseSetFilterTautologies(ClauseSet_p set, TB_p work_bank);

@@ -38,14 +38,17 @@
 /*                Exported Functions and Variables                     */
 /*---------------------------------------------------------------------*/
 
+extern unsigned long PMUnifAttempts;
+extern unsigned long PMUnifSuccesses;
 
-long ComputeClauseClauseParamodulants(TB_p bank, OCB_p ocb, Clause_p
+
+long ComputeClauseClauseParamodulants(OCB_p ocb, Clause_p
                                       clause, Clause_p parent_alias,
                                       Clause_p with, ClauseSet_p
                                       store, VarBank_p freshvars,
                                       ParamodulationType pm_type);
 
-long ComputeAllParamodulants(TB_p bank, OCB_p ocb, Clause_p clause,
+long ComputeAllParamodulants(OCB_p ocb, Clause_p clause,
                              Clause_p parent_alias, ClauseSet_p
                              with_set, ClauseSet_p store, VarBank_p
                              freshvars, ParamodulationType pm_type);
@@ -65,13 +68,7 @@ long ComputeFromParamodulants(ParamodInfo_p pminfo,
                               OverlapIndex_p from_index,
                               ClauseSet_p store);
 
-long ComputeFromSimParamodulants(ParamodInfo_p pminfo,
-                                 ParamodulationType type,
-                                 Clause_p clause,
-                                 OverlapIndex_p from_index,
-                                 ClauseSet_p store);
-
-long ComputeAllParamodulantsIndexed(TB_p bank, OCB_p ocb,
+long ComputeAllParamodulantsIndexed(OCB_p ocb,
                                     VarBank_p freshvars,
                                     Clause_p clause,
                                     Clause_p parent_alias,

@@ -167,9 +167,11 @@ ProofState_p ProofStateAlloc(FunctionProperties free_symb_prop)
    handle->tmp_store            = ClauseSetAlloc();
    handle->eval_store           = ClauseSetAlloc();
    handle->archive              = ClauseSetAlloc();
+   handle->step_archive         = ClauseSetAlloc();
+   handle->step_sides           = PStackAlloc();
    handle->watchlist            = ClauseSetAlloc();
    handle->f_archive            = FormulaSetAlloc();
-   handle->frozen_store        = ClauseSetAlloc();
+   handle->frozen_store         = ClauseSetAlloc();
    handle->delayed_store        = ClauseSetAlloc();
    handle->delayed_callbacks    = PStackAlloc();
    handle->delayed_data         = PStackAlloc();
@@ -205,11 +207,12 @@ ProofState_p ProofStateAlloc(FunctionProperties free_symb_prop)
    TBGCRegisterClauseSet(handle->terms, handle->archive);
    TBGCRegisterClauseSet(handle->terms, handle->frozen_store);
    TBGCRegisterClauseSet(handle->terms, handle->delayed_store);
+   TBGCRegisterClauseSet(handle->terms, handle->step_archive);
    TBGCRegisterClauseSet(handle->terms, handle->watchlist);
    TBGCRegisterClauseSet(handle->terms, handle->definition_store->def_clauses);
    TBGCRegisterFormulaSet(handle->terms, handle->definition_store->def_archive);
    TBGCRegisterFormulaSet(handle->terms, handle->f_archive);
-   
+
    handle->status_reported              = false;
    handle->answer_count                 = 0;
 
@@ -395,6 +398,8 @@ void ProofStateResetClauseSets(ProofState_p state, bool term_gc)
    ClauseSetFreeClauses(state->archive);
    ClauseSetFreeClauses(state->frozen_store);
    ClauseSetFreeClauses(state->delayed_store);
+   ClauseSetFreeClauses(state->step_archive);
+   PStackReset(state->step_sides);
    ClauseSetFreeClauses(state->ax_archive);
    FormulaSetFreeFormulas(state->f_ax_archive);
    GlobalIndicesReset(&(state->gindices));
@@ -439,6 +444,8 @@ void ProofStateFree(ProofState_p junk)
    ClauseSetFree(junk->archive);
    ClauseSetFree(junk->frozen_store);
    ClauseSetFree(junk->delayed_store);
+   ClauseSetFree(junk->step_archive);
+   PStackFree(junk->step_sides);
    ClauseSetFree(junk->ax_archive);
    FormulaSetFree(junk->f_archive);
    PStackFree(junk->delayed_callbacks);
@@ -484,12 +491,13 @@ void ProofStateFree(ProofState_p junk)
 //
 // Function: ProofStateProcessDistinct()
 //
-//   Process $distinct directives in state->f_axioms. Return number of
-//   $distincts processed.
+//   Expand all occurrences of $distinct in state->f_axioms into
+//   conjunctions of disequations. Return number of formulas
+//   changed.
 //
 // Global Variables: -
 //
-// Side Effects    : Processes archives $distinct formulas
+// Side Effects    : Archives the original formulas
 //
 /----------------------------------------------------------------------*/
 
@@ -504,7 +512,7 @@ long ProofStateProcessDistinct(ProofState_p state)
        handle != state->f_axioms->anchor;
        handle = handle->succ)
    {
-      if(handle->tformula->f_code == state->signature->distinct_code)
+      if(TermHasFCode(handle->tformula, state->signature->distinct_code))
       {
          PStackPushP(stack, handle);
       }
@@ -514,10 +522,9 @@ long ProofStateProcessDistinct(ProofState_p state)
       distinct = PStackPopP(stack);
       FormulaSetExtractEntry(distinct);
       FormulaSetInsert(state->f_ax_archive, distinct);
-      diseq_form = TFormulaExpandDistinct(state->terms, distinct->tformula);
+      diseq_form = TFormulaExpandAllDistinct(state->terms, distinct->tformula);
       handle = WTFormulaAlloc(state->terms, diseq_form);
-      WFormulaPushDerivation(handle, DCExpandDistinct,
-                             distinct, NULL);
+      WFormulaPushDerivation(handle, DCExpandDistinct, distinct);
       FormulaSetInsert(state->f_axioms, handle);
       res++;
    }
@@ -628,7 +635,7 @@ void ProofStatePickTrainingExamples(ProofState_p state,
 //
 /----------------------------------------------------------------------*/
 
-void ProofStateTrain(ProofState_p state, bool print_pos, bool print_neg, 
+void ProofStateTrain(ProofState_p state, bool print_pos, bool print_neg,
       bool print_skotypes, bool print_parents)
 {
    PStack_p
@@ -637,27 +644,27 @@ void ProofStateTrain(ProofState_p state, bool print_pos, bool print_neg,
 
    ProofStatePickTrainingExamples(state, pos_examples, neg_examples);
 
-   fprintf(GlobalOut, COMCHAR" Training examples: %ld positive, %ld negative\n",
-           PStackGetSP(pos_examples), PStackGetSP(neg_examples));
+   CommentPrint(GlobalOut, " Training examples: %ld positive, %ld negative\n",
+                PStackGetSP(pos_examples), PStackGetSP(neg_examples));
    if(print_pos)
    {
-      fprintf(GlobalOut, COMCHAR" Training: Positive examples begin\n");
-      PStackClausePrint(GlobalOut, pos_examples, "#trainpos", "+1 ", 
+      CommentPrint(GlobalOut, " Training: Positive examples begin\n");
+      PStackClausePrint(GlobalOut, pos_examples, "#trainpos", "+1 ",
             print_parents, state->enigmatic, state->signature);
-      fprintf(GlobalOut, COMCHAR" Training: Positive examples end\n");
+      CommentPrint(GlobalOut, " Training: Positive examples end\n");
    }
    if(print_neg)
    {
-      fprintf(GlobalOut, COMCHAR" Training: Negative examples begin\n");
-      PStackClausePrint(GlobalOut, neg_examples, "#trainneg", "-0 ", 
+      CommentPrint(GlobalOut, " Training: Negative examples begin\n");
+      PStackClausePrint(GlobalOut, neg_examples, "#trainneg", "-0 ",
             print_parents, state->enigmatic, state->signature);
-      fprintf(GlobalOut, COMCHAR" Training: Negative examples end\n");
+      CommentPrint(GlobalOut, " Training: Negative examples end\n");
    }
    if(print_skotypes)
    {
-      fprintf(GlobalOut, COMCHAR" Training: Skolem types begin\n");
+      CommentPrint(GlobalOut, " Training: Skolem types begin\n");
       SigPrintSkolemTypesTSTP(GlobalOut, state->signature);
-      fprintf(GlobalOut, COMCHAR" Training: Skolem types end\n");
+      CommentPrint(GlobalOut, " Training: Skolem types end\n");
    }
 
    PStackFree(pos_examples);
@@ -692,147 +699,145 @@ void ProofStateTrain(ProofState_p state, bool print_pos, bool print_neg,
 
 void ProofStateStatisticsPrint(FILE* out, ProofState_p state)
 {
-   fprintf(out, COMCHAR" Initial clauses in saturation        : %ld\n",
-           state->axioms->members);
-   fprintf(out, COMCHAR" Processed clauses                    : %ld\n",
-           state->processed_count);
-   fprintf(out, COMCHAR" ...of these trivial                  : %ld\n",
-           state->proc_trivial_count);
-   fprintf(out, COMCHAR" ...subsumed                          : %ld\n",
-           state->proc_forward_subsumed_count);
-   fprintf(out, COMCHAR" ...remaining for further processing  : %ld\n",
-           state->proc_non_trivial_count);
-   fprintf(out, COMCHAR" Other redundant clauses eliminated   : %ld\n",
-           state->other_redundant_count);
-   fprintf(out, COMCHAR" Clauses deleted for lack of memory   : %ld\n",
-           state->non_redundant_deleted);
-   fprintf(out, COMCHAR" Backward-subsumed                    : %ld\n",
-           state->backward_subsumed_count);
-   fprintf(out, COMCHAR" Backward-rewritten                   : %ld\n",
-           state->backward_rewritten_count);
-   fprintf(out, COMCHAR" Generated clauses                    : %ld\n",
-           state->generated_count - state->backward_rewritten_count);
-   fprintf(out, COMCHAR" ...of the previous two non-redundant : %ld\n",
-           state->non_trivial_generated_count);
-   fprintf(out, COMCHAR" ...aggressively subsumed             : %ld\n",
-           state->aggressive_forward_subsumed_count);
-   if (state->enigmatic && state->enigmatic->filter) 
+   CommentPrint(out, " Initial clauses in saturation        : %ld\n",
+                state->axioms->members);
+   CommentPrint(out, " Processed clauses                    : %ld\n",
+                state->processed_count);
+   CommentPrint(out, " ...of these trivial                  : %ld\n",
+                state->proc_trivial_count);
+   CommentPrint(out, " ...subsumed                          : %ld\n",
+                state->proc_forward_subsumed_count);
+   CommentPrint(out, " ...remaining for further processing  : %ld\n",
+                state->proc_non_trivial_count);
+   CommentPrint(out, " Other redundant clauses eliminated   : %ld\n",
+                state->other_redundant_count);
+   CommentPrint(out, " Clauses deleted for lack of memory   : %ld\n",
+                state->non_redundant_deleted);
+   CommentPrint(out, " Backward-subsumed                    : %ld\n",
+                state->backward_subsumed_count);
+   CommentPrint(out, " Backward-rewritten                   : %ld\n",
+                state->backward_rewritten_count);
+   CommentPrint(out, " Generated clauses                    : %ld\n",
+                state->generated_count - state->backward_rewritten_count);
+   CommentPrint(out, " ...of the previous two non-redundant : %ld\n",
+                state->non_trivial_generated_count);
+   CommentPrint(out, " ...aggressively subsumed             : %ld\n",
+                state->aggressive_forward_subsumed_count);
+   if(state->enigmatic && state->enigmatic->filter)
    {
-	   fprintf(out, COMCHAR" ...frozen by parental guidance       : %ld\n",
-	  	   state->frozen_count);
-	   fprintf(out, COMCHAR" ...of these subsequently unfrozen    : %ld\n",
-	  	   state->unfrozen_count);
+      CommentPrint(out, " ...frozen by parental guidance       : %ld\n", state->frozen_count);
+      CommentPrint(out, " ...of these subsequently unfrozen    : %ld\n", state->unfrozen_count);
    }
-   fprintf(out, COMCHAR" Contextual simplify-reflections      : %ld\n",
-           state->context_sr_count);
-   fprintf(out, COMCHAR" Paramodulations                      : %ld\n",
-           state->paramod_count);
-   fprintf(out, COMCHAR" Factorizations                       : %ld\n",
-           state->factor_count);
-   fprintf(out, COMCHAR" NegExts                              : %ld\n",
-           state->neg_ext_count);
-   fprintf(out, COMCHAR" Equation resolutions                 : %ld\n",
-           state->resolv_count);
-   fprintf(out, COMCHAR" Disequality decompositions           : %ld\n",
-           state->disequ_deco_count);
-   fprintf(out, COMCHAR" Total rewrite steps                  : %lu\n",
-           state->rw_count);
+   CommentPrint(out, " Contextual simplify-reflections      : %ld\n",
+                state->context_sr_count);
+   CommentPrint(out, " Paramodulations                      : %ld\n",
+                state->paramod_count);
+   CommentPrint(out, " Factorizations                       : %ld\n",
+                state->factor_count);
+   CommentPrint(out, " NegExts                              : %ld\n",
+                state->neg_ext_count);
+   CommentPrint(out, " Equation resolutions                 : %ld\n",
+                state->resolv_count);
+   CommentPrint(out, " Disequality decompositions           : %ld\n",
+                state->disequ_deco_count);
+   CommentPrint(out, " Total rewrite steps                  : %lu\n",
+                state->rw_count);
    /* RewriteUncached strictly counts possible rw-steps put into the
       cache. In some rare situations, proof search can terminate
       before they are realised, leading to more uncached steps than
       actual steps. We correct that here. */
-   fprintf(out, COMCHAR" ...of those cached                   : %lu\n",
-           MAX(0,(long)state->rw_count-(long)RewriteUncached));
-   fprintf(out, COMCHAR" Propositional unsat checks           : %ld\n",
-           state->satcheck_count);
-   fprintf(out, COMCHAR"    Propositional check models        : %ld\n",
-           state->satcheck_satisfiable);
-   fprintf(out, COMCHAR"    Propositional check unsatisfiable : %ld\n",
-           state->satcheck_success);
-   fprintf(out, COMCHAR"    Propositional clauses             : %ld\n",
-           state->satcheck_full_size);
-   fprintf(out, COMCHAR"    Propositional clauses after purity: %ld\n",
-           state->satcheck_actual_size);
-   fprintf(out, COMCHAR"    Propositional unsat core size     : %ld\n",
-           state->satcheck_core_size);
-   fprintf(out, COMCHAR"    Propositional preprocessing time  : %.3f\n",
-           state->satcheck_preproc_time);
-   fprintf(out, COMCHAR"    Propositional encoding time       : %.3f\n",
-           state->satcheck_encoding_time);
-   fprintf(out, COMCHAR"    Propositional solver time         : %.3f\n",
-           state->satcheck_solver_time);
-   fprintf(out, COMCHAR"    Success case prop preproc time    : %.3f\n",
-           state->satcheck_preproc_stime);
-   fprintf(out, COMCHAR"    Success case prop encoding time   : %.3f\n",
-           state->satcheck_encoding_stime);
-   fprintf(out, COMCHAR"    Success case prop solver time     : %.3f\n",
-           state->satcheck_solver_stime);
+   CommentPrint(out, " ...of those cached                   : %lu\n",
+                MAX(0,(long)state->rw_count-(long)RewriteUncached));
+   CommentPrint(out, " Propositional unsat checks           : %ld\n",
+                state->satcheck_count);
+   CommentPrint(out, "    Propositional check models        : %ld\n",
+                state->satcheck_satisfiable);
+   CommentPrint(out, "    Propositional check unsatisfiable : %ld\n",
+                state->satcheck_success);
+   CommentPrint(out, "    Propositional clauses             : %ld\n",
+                state->satcheck_full_size);
+   CommentPrint(out, "    Propositional clauses after purity: %ld\n",
+                state->satcheck_actual_size);
+   CommentPrint(out, "    Propositional unsat core size     : %ld\n",
+                state->satcheck_core_size);
+   CommentPrint(out, "    Propositional preprocessing time  : %.3f\n",
+                state->satcheck_preproc_time);
+   CommentPrint(out, "    Propositional encoding time       : %.3f\n",
+                state->satcheck_encoding_time);
+   CommentPrint(out, "    Propositional solver time         : %.3f\n",
+                state->satcheck_solver_time);
+   CommentPrint(out, "    Success case prop preproc time    : %.3f\n",
+                state->satcheck_preproc_stime);
+   CommentPrint(out, "    Success case prop encoding time   : %.3f\n",
+                state->satcheck_encoding_stime);
+   CommentPrint(out, "    Success case prop solver time     : %.3f\n",
+                state->satcheck_solver_stime);
 
-   fprintf(out,
-           COMCHAR" Current number of processed clauses  : %ld\n"
-           COMCHAR"    Positive orientable unit clauses  : %ld\n"
-           COMCHAR"    Positive unorientable unit clauses: %ld\n"
-           COMCHAR"    Negative unit clauses             : %ld\n"
-           COMCHAR"    Non-unit-clauses                  : %ld\n",
-           state->processed_pos_rules->members+
-           state->processed_pos_eqns->members+
-           state->processed_neg_units->members+
-           state->processed_non_units->members,
-           state->processed_pos_rules->members,
-           state->processed_pos_eqns->members,
-           state->processed_neg_units->members,
-           state->processed_non_units->members);
-   fprintf(out,
-           COMCHAR" Current number of unprocessed clauses: %ld\n",
-           state->unprocessed->members);
-   fprintf(out,
-           COMCHAR" ...number of literals in the above   : %ld\n",
-           state->unprocessed->literals);
-   fprintf(out,
-           COMCHAR" Current number of archived formulas  : %ld\n",
-           state->f_archive->members);
-   fprintf(out,
-           COMCHAR" Current number of archived clauses   : %ld\n",
-           state->archive->members);
+   CommentPrint(out,
+                " Current number of processed clauses  : %ld\n"
+                COMCHAR"    Positive orientable unit clauses  : %ld\n"
+                COMCHAR"    Positive unorientable unit clauses: %ld\n"
+                COMCHAR"    Negative unit clauses             : %ld\n"
+                COMCHAR"    Non-unit-clauses                  : %ld\n",
+                state->processed_pos_rules->members+
+                state->processed_pos_eqns->members+
+                state->processed_neg_units->members+
+                state->processed_non_units->members,
+                state->processed_pos_rules->members,
+                state->processed_pos_eqns->members,
+                state->processed_neg_units->members,
+                state->processed_non_units->members);
+   CommentPrint(out,
+                " Current number of unprocessed clauses: %ld\n",
+                state->unprocessed->members);
+   CommentPrint(out,
+                " ...number of literals in the above   : %ld\n",
+                state->unprocessed->literals);
+   CommentPrint(out,
+                " Current number of archived formulas  : %ld\n",
+                state->f_archive->members);
+   CommentPrint(out,
+                " Current number of archived clauses   : %ld\n",
+                state->archive->members);
    if(ProofObjectRecordsGCSelection)
    {
-      fprintf(out,
-              COMCHAR" Proof object given clauses           : %ld\n",
-              state->gc_used_count);
-      fprintf(out,
-              COMCHAR" Proof search given clauses           : %ld\n",
-              state->gc_count);
+      CommentPrint(out,
+                   " Proof object given clauses           : %ld\n",
+                   state->gc_used_count);
+      CommentPrint(out,
+                   " Proof search given clauses           : %ld\n",
+                   state->gc_count);
    }
    if(TBPrintDetails)
    {
-      fprintf(out,
-              COMCHAR" Total literals in generated clauses  : %ld\n",
-              state->generated_lit_count -
-              state->backward_rewritten_lit_count);
-      fprintf(out,
-              COMCHAR" Shared term nodes                    : %ld\n"
-              COMCHAR" ...corresponding unshared nodes      : %ld\n",
-              TBTermNodes(state->terms),
-              ClauseSetGetTermNodes(state->tmp_store)+
-              ClauseSetGetTermNodes(state->eval_store)+
-			  ClauseSetGetTermNodes(state->frozen_store)+
-              ClauseSetGetTermNodes(state->delayed_store)+
-              ClauseSetGetTermNodes(state->processed_pos_rules)+
-              ClauseSetGetTermNodes(state->processed_pos_eqns)+
-              ClauseSetGetTermNodes(state->processed_neg_units)+
-              ClauseSetGetTermNodes(state->processed_non_units)+
-              ClauseSetGetTermNodes(state->unprocessed));
-      fprintf(out,
-              COMCHAR" Match attempts with oriented units   : %lu\n"
-              COMCHAR" Match attempts with unoriented units : %lu\n",
-              state->processed_pos_rules->demod_index->match_count,
-              state->processed_pos_eqns->demod_index->match_count);
+      CommentPrint(out,
+                   " Total literals in generated clauses  : %ld\n",
+                   state->generated_lit_count -
+                   state->backward_rewritten_lit_count);
+      CommentPrint(out,
+                   " Shared term nodes                    : %ld\n"
+                   COMCHAR" ...corresponding unshared nodes      : %ld\n",
+                   TBTermNodes(state->terms),
+                   ClauseSetGetTermNodes(state->tmp_store)+
+                   ClauseSetGetTermNodes(state->eval_store)+
+                   ClauseSetGetTermNodes(state->frozen_store)+
+                   ClauseSetGetTermNodes(state->delayed_store)+
+                   ClauseSetGetTermNodes(state->processed_pos_rules)+
+                   ClauseSetGetTermNodes(state->processed_pos_eqns)+
+                   ClauseSetGetTermNodes(state->processed_neg_units)+
+                   ClauseSetGetTermNodes(state->processed_non_units)+
+                   ClauseSetGetTermNodes(state->unprocessed));
+      CommentPrint(out,
+                   " Match attempts with oriented units   : %lu\n"
+                   COMCHAR" Match attempts with unoriented units : %lu\n",
+                   state->processed_pos_rules->demod_index->match_count,
+                   state->processed_pos_eqns->demod_index->match_count);
 #ifdef MEASURE_EXPENSIVE
-      fprintf(out,
-              COMCHAR" Oriented PDT nodes visited           : %lu\n"
-              COMCHAR" Unoriented PDT nodes visited         : %lu\n",
-              state->processed_pos_rules->demod_index->visited_count,
-              state->processed_pos_eqns->demod_index->visited_count);
+      CommentPrint(out,
+                   " Oriented PDT nodes visited           : %lu\n"
+                   COMCHAR" Unoriented PDT nodes visited         : %lu\n",
+                   state->processed_pos_rules->demod_index->visited_count,
+                   state->processed_pos_eqns->demod_index->visited_count);
 #endif
    }
    /* TermCellStorePrintDistrib(out, &(state->terms->term_store)); */
@@ -911,7 +916,7 @@ void ProofStateDelayedEvalCall(ProofState_p state, ClauseSet_p clauses)
    for (int i=0; i<PStackGetSP(state->delayed_callbacks); i++)
    {
       callback = PStackElementP(state->delayed_callbacks, i);
-      data = PStackElementP(state->delayed_data, i); 
+      data = PStackElementP(state->delayed_data, i);
       callback(clauses, data);
    }
 }
@@ -931,13 +936,13 @@ void ProofStateClauseProcessedCall(ProofState_p state, Clause_p clause)
    for (int i=0; i<PStackGetSP(state->processed_callbacks); i++)
    {
       callback = PStackElementP(state->processed_callbacks, i);
-      data = PStackElementP(state->processed_data, i); 
+      data = PStackElementP(state->processed_data, i);
       callback(clause, data);
    }
 }
 
-void ProofStateEnigmaticInit(ProofState_p state, OCB_p ocb, 
-      EnigmaticFeatures_p sel_features, EnigmaticFeatures_p gen_features, 
+void ProofStateEnigmaticInit(ProofState_p state, OCB_p ocb,
+      EnigmaticFeatures_p sel_features, EnigmaticFeatures_p gen_features,
       char* gen_model, double gen_threshold,
       FILE* map_out, FILE* buckets_out)
 {
@@ -949,19 +954,19 @@ void ProofStateEnigmaticInit(ProofState_p state, OCB_p ocb,
    enigmatic->info->sig = state->signature;
    enigmatic->info->bank = state->terms;
    enigmatic->info->collect_hashes = (buckets_out != NULL);
-   
+
    if (sel_features)
    {
       enigmatic->sel = EnigmaticVectorAlloc(sel_features);
       EnigmaticInitProblem(enigmatic->sel, enigmatic->info,
-         state->f_ax_archive, //proofstate->f_axioms, 
+         state->f_ax_archive, //proofstate->f_axioms,
          state->axioms);
    }
    if (gen_features)
    {
       enigmatic->gen = EnigmaticVectorAlloc(gen_features);
       EnigmaticInitProblem(enigmatic->gen, enigmatic->info,
-         state->f_ax_archive, //proofstate->f_axioms, 
+         state->f_ax_archive, //proofstate->f_axioms,
          state->axioms);
    }
    if (gen_model)

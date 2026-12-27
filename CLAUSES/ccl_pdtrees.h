@@ -27,7 +27,12 @@
 
 #define CCL_PDTREES
 
-#include <clb_intmap.h>
+#if USE_INTMAPOLD
+   #include <clb_intmap_old.h>
+#else
+   #include <clb_intmap.h>
+#endif
+
 #include <ccl_clausepos.h>
 #include <clb_simple_stuff.h>
 #include <clb_objmaps.h>
@@ -37,7 +42,7 @@
 /*---------------------------------------------------------------------*/
 
 /* Information about how far are we in the traversal
-   of neighbors of the current node */
+   of children of the current node */
 typedef enum {
    TRAVERSING_SYMBOLS = 0,
    TRAVERSING_VARIABLES = 1,
@@ -62,7 +67,7 @@ typedef struct pdt_node_cell
                                            towards the root */
    long               ref_count;        /* How many entries share this
                                            node? */
-   PTree_p            entries;          /* Clauses that are indexed
+   OrdSet_p            entries;          /* Clauses that are indexed
                                            - this should be NULL at
                                            all but leaf nodes. */
    Term_p             variable;         /* If this  node corresponds
@@ -91,7 +96,7 @@ typedef struct pd_tree_cell
    PStack_p  term_stack;     /* For flattening the term */
    PStack_p  term_proc;      /* Store traversed terms for backtracking */
    PDTNode_p tree_pos;       /* For traversing the tree */
-   PStack_p  store_stack;    /* For traversing entries in leaves */
+   OrdSetIter_p store_stack; /* For traversing entries in leaves */
    Term_p    term;           /* ...used as a key during search */
    SysDate   term_date;      /* Temporarily bound during matching */
    long      term_weight;    /* Ditto */
@@ -175,10 +180,10 @@ Term_p    TermLRTraverseNext(PStack_p stack);
 Term_p    TermLRTraversePrev(PStack_p stack, Term_p term);
 
 bool      PDTreeInsert(PDTree_p tree, ClausePos_p demod_side);
-bool      PDTreeInsertTerm(PDTree_p tree, Term_p term, 
+bool      PDTreeInsertTerm(PDTree_p tree, Term_p term,
                            ClausePos_p demod_side, bool store_data);
 long      PDTreeDelete(PDTree_p tree, Term_p term, Clause_p clause);
-PDTNode_p PDTreeMatchPrefix(PDTree_p tree, Term_p term,  
+PDTNode_p PDTreeMatchPrefix(PDTree_p tree, Term_p term,
                             long* matched, long* remains);
 
 void      PDTreeSearchInit(PDTree_p tree, Term_p term, SysDate

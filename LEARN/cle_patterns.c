@@ -1284,15 +1284,15 @@ void PatternEqnPrint(FILE* out, PatternSubst_p subst, Eqn_p eqn,
    {
       if(!direction)
       {
-         PatternTermPrint(out, subst, eqn->lterm, eqn->bank->sig);
+         PatternTermPrint(out, subst, eqn->lterm, EqnGetBank(eqn)->sig);
          fputs(EqnIsPositive(eqn)?"=":"!=", out);
-         PatternTermPrint(out, subst, eqn->rterm, eqn->bank->sig);
+         PatternTermPrint(out, subst, eqn->rterm, EqnGetBank(eqn)->sig);
       }
       else
       {
-         PatternTermPrint(out, subst, eqn->rterm, eqn->bank->sig);
+         PatternTermPrint(out, subst, eqn->rterm, EqnGetBank(eqn)->sig);
          fputs(EqnIsPositive(eqn)?"=":"!=", out);
-         PatternTermPrint(out, subst, eqn->lterm, eqn->bank->sig);
+         PatternTermPrint(out, subst, eqn->lterm, EqnGetBank(eqn)->sig);
       }
    }
    else
@@ -1301,7 +1301,7 @@ void PatternEqnPrint(FILE* out, PatternSubst_p subst, Eqn_p eqn,
       {
          fputc('~', out);
       }
-      PatternTermPrint(out, subst, eqn->lterm, eqn->bank->sig);
+      PatternTermPrint(out, subst, eqn->lterm, EqnGetBank(eqn)->sig);
    }
 }
 
@@ -1472,8 +1472,9 @@ Term_p PatternTranslateSig(Term_p term, PatternSubst_p subst, Sig_p
 //
 // Function: PatternSubstGetOriginalSymbol()
 //
-//   Given a symbol f, return the original FunCode. Return 0 if f_code
-//   does not match any known symbol.
+//   Given a (normalized) symbol f, return the original FunCode. Return
+//   0 if f does not match any known symbol. Variables that have not
+//   been renamed (e.g. alternate variables) are returned unchanged.
 //
 // Global Variables: -
 //
@@ -1496,23 +1497,20 @@ FunCode PatternSubstGetOriginalSymbol(PatternSubst_p subst, FunCode f)
       }
       return 0;
    }
+   else if(f > NORM_VAR_INIT)
+   {
+      return f; /* Not renamed (e.g. alternate variable) */
+   }
    else
    {
-      if(VarFCodeIsAltCode(f))
+      for(i=1; i<subst->var_subst->size; i++)
       {
-         return f;
-      }
-      else
-      {
-         for(i=0; i<subst->fun_subst->size; i++)
+         if(PDArrayElementInt(subst->var_subst, i)==f)
          {
-            if(PDArrayElementInt(subst->var_subst, i)==f)
-            {
-               return i;
-            }
+            return -i;
          }
-         return 0;
       }
+      return 0;
    }
 }
 

@@ -255,10 +255,10 @@ static Clause_p read_clause(Scanner_p in, EnigmaticInfo_p info)
       }
       if (problemType == PROBLEM_HO)
       {
-         formula->tformula = NamedToDB(info->bank, formula->tformula);
+         formula->tformula = NamedToDB(formula->tformula);
          if (ho_normalize)
          {
-            formula->tformula = LambdaNormalizeDB(info->bank, formula->tformula);
+            formula->tformula = LambdaNormalizeDB(formula->tformula);
          }
       }
       clause = EnigmaticFormulaToClause(formula, info);

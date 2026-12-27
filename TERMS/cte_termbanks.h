@@ -94,6 +94,7 @@ typedef Term_p (*TermMapper)(TB_p, Term_p);
 extern bool TBPrintTermsFlat;
 extern bool TBPrintInternalInfo;
 extern bool TBPrintDetails;
+extern bool TBParsingFOOLPart;
 
 #define TBCellAlloc() (TBCell*)SizeMalloc(sizeof(TBCell))
 #define TBCellFree(junk)         SizeFree(junk, sizeof(TBCell))
@@ -123,6 +124,9 @@ long    TBTermNodes(TB_p bank);
 #define TBTermIsXTypeTerm(term)                                         \
    (term->arity && ((term)->weight==(DEFAULT_FWEIGHT+(term)->arity*DEFAULT_VWEIGHT)))
 #define TBTermIsGround(t) TermCellQueryProp((t), TPIsGround)
+
+#define  TBTermIsConjectureGroundTerm(term) \
+   (TermCellQueryProp((term), TPIsConjectureTerm)&&TBTermIsGround(term))
 
 Term_p  TBInsert(TB_p bank, Term_p term, DerefType deref);
 Term_p  TBInsertIgnoreVar(TB_p bank, Term_p term, DerefType deref);
@@ -156,16 +160,19 @@ Term_p  TBTermParseReal(Scanner_p in, TB_p bank, bool check_symb_prop);
 Term_p  TBTermParseSimple(Scanner_p in, TB_p bank);
 Term_p  ParseLet(Scanner_p in, TB_p bank);
 Term_p  ParseIte(Scanner_p in, TB_p bank);
+Term_p  TBIteTermAlloc(TB_p bank, Term_p cond, Term_p if_true,
+                       Term_p if_false);
 
 
 void    TBRefSetProp(TB_p bank, TermRef ref, TermProperties prop);
 void    TBRefDelProp(TB_p bank, TermRef ref, TermProperties prop);
 
 long    TBTermDelPropCount(Term_p term, TermProperties prop);
+long    TBTermSetPropCount(Term_p term, TermProperties prop);
 
 #define TBTermCellIsMarked(bank, term)                                  \
    (GiveProps((term),TPGarbageFlag)!=(bank)->garbage_state)
-void    TBGCMarkTerm(TB_p bank, Term_p term);
+void    TBGCMarkTerm(Term_p term);
 long    TBGCSweep(TB_p bank);
 Term_p  TBCreateConstTerm(TB_p bank, FunCode const);
 Term_p  TBCreateMinTerm(TB_p bank, FunCode min_const);
@@ -176,8 +183,8 @@ Term_p  TBGetFreqConstTerm(TB_p terms, Type_p sort,
                            long* conj_dist_array,
                            long* dist_array, FunConstCmpFunType is_better);
 Term_p  TermMap(TB_p bank, Term_p t, TermMapper f);
-Term_p NormalizePatternAppVar(TB_p bank, Term_p s);
-#define MAYBE_NORMALIZE_APP_VAR(t) (TermIsTopLevelFreeVar(t) ? NormalizePatternAppVar(TermGetBank(t), t) : NULL)
+Term_p NormalizePatternAppVar(Term_p s);
+#define MAYBE_NORMALIZE_APP_VAR(t) (TermIsTopLevelFreeVar(t) ? NormalizePatternAppVar(t) : NULL)
 Term_p TermApplyArg(TypeBank_p tb, Term_p s, Term_p arg);
 
 

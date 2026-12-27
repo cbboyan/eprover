@@ -232,7 +232,8 @@ EPCtrl_p ECtrlCreateGeneric(char* prover, char* name,
       Error("Cannot read eprover PID line", OTHER_ERROR);
    }
    // fprintf(GlobalOut, COMCHAR" Line = %s", line);
-   if(!strstr(line, COMCHAR" Pid: "))
+   /* COMCHAR is escaped for format strings, use the raw version */
+   if(!strstr(line, COMCHARRAW" Pid: "))
    {
       Error("Cannot get eprover PID", OTHER_ERROR);
    }
@@ -515,8 +516,8 @@ EPCtrl_p EPCtrlSetGetResult(EPCtrlSet_p set, bool delete_files)
                case PRCounterSatisfiable:
                case PRFailure:
                      /* Process terminates, but no proof found -> Remove it*/
-                     fprintf(GlobalOut, COMCHAR" No proof found by %s\n",
-                             handle->name);
+                     CommentPrint(GlobalOut, " No proof found by %s\n",
+                                  handle->name);
 
                      EPCtrlSetDeleteProc(set, handle, delete_files);
                      break;

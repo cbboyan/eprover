@@ -204,7 +204,7 @@ static void print_initial(FILE* out, Clause_p clause, char* comment)
          tstp_print_end(out, comment, clause);
          break;
    default:
-         fprintf(out, COMCHAR" Output format not implemented.\n");
+         CommentPrint(out, " Output format not implemented.\n");
     break;
    }
 }
@@ -245,7 +245,7 @@ static void print_paramod(FILE* out, Clause_p clause, Clause_p
     tstp_print_end(out, comment, clause);
     break;
    default:
-    fprintf(out, COMCHAR" Output format not implemented.\n");
+    CommentPrint(out, " Output format not implemented.\n");
     break;
    }
 }
@@ -281,7 +281,7 @@ static void print_eres(FILE* out, Clause_p clause, Clause_p
     tstp_print_end(out, comment, clause);
     break;
    default:
-    fprintf(out, COMCHAR" Output format not implemented.\n");
+    CommentPrint(out, " Output format not implemented.\n");
     break;
    }
 }
@@ -317,7 +317,7 @@ static void print_des_eres(FILE* out, Clause_p clause, long old_id,
     tstp_print_end(out, comment, clause);
     break;
    default:
-    fprintf(out, COMCHAR" Output format not implemented.\n");
+    CommentPrint(out, " Output format not implemented.\n");
     break;
    }
 }
@@ -353,7 +353,7 @@ static void print_efactor(FILE* out, Clause_p clause, Clause_p
     tstp_print_end(out, comment, clause);
     break;
    default:
-    fprintf(out, COMCHAR" Output format not implemented.\n");
+    CommentPrint(out, " Output format not implemented.\n");
     break;
    }
 }
@@ -390,7 +390,7 @@ static void print_factor(FILE* out, Clause_p clause, Clause_p
     tstp_print_end(out, comment, clause);
     break;
    default:
-    fprintf(out, COMCHAR" Output format not implemented.\n");
+    CommentPrint(out, " Output format not implemented.\n");
     break;
    }
 }
@@ -430,7 +430,7 @@ static void print_split(FILE* out, Clause_p clause, Clause_p
     tstp_print_end(out, comment, clause);
     break;
     default:
-    fprintf(out, COMCHAR" Output format not implemented.\n");
+    CommentPrint(out, " Output format not implemented.\n");
     break;
    }
 }
@@ -467,7 +467,7 @@ static void print_simplify_reflect(FILE* out, Clause_p clause, long
     tstp_print_end(out, comment, clause);
     break;
    default:
-    fprintf(out, COMCHAR" Output format not implemented.\n");
+    CommentPrint(out, " Output format not implemented.\n");
     break;
    }
 }
@@ -505,7 +505,7 @@ static void print_context_simplify_reflect(FILE* out, Clause_p clause, long
     tstp_print_end(out, comment, clause);
     break;
    default:
-    fprintf(out, COMCHAR" Output format not implemented.\n");
+    CommentPrint(out, " Output format not implemented.\n");
     break;
    }
 }
@@ -560,7 +560,7 @@ static void print_ac_res(FILE* out, Clause_p clause, long
     tstp_print_end(out, comment, clause);
     break;
    default:
-    fprintf(out, COMCHAR" Output format not implemented.\n");
+    CommentPrint(out, " Output format not implemented.\n");
     break;
    }
 }
@@ -598,7 +598,7 @@ static void print_minimize(FILE* out, Clause_p clause, long
          tstp_print_end(out, comment, clause);
          break;
    default:
-    fprintf(out, COMCHAR" Output format not implemented.\n");
+    CommentPrint(out, " Output format not implemented.\n");
     break;
    }
 }
@@ -635,7 +635,7 @@ static void print_condense(FILE* out, Clause_p clause, long
          tstp_print_end(out, comment, clause);
          break;
    default:
-    fprintf(out, COMCHAR" Output format not implemented.\n");
+    CommentPrint(out, " Output format not implemented.\n");
     break;
    }
 }
@@ -670,7 +670,7 @@ static void print_eval_answer(FILE* out, Clause_p clause, long
          tstp_print_end(out, comment, clause);
          break;
    default:
-    fprintf(out, COMCHAR" Output format not implemented.\n");
+    CommentPrint(out, " Output format not implemented.\n");
     break;
    }
 }
@@ -739,7 +739,7 @@ static void print_rewrite(FILE* out, ClausePos_p rewritten, long
     tstp_print_end(out, comment, rewritten->clause);
     break;
    default:
-    fprintf(out, COMCHAR" Output format not implemented.\n");
+    CommentPrint(out, " Output format not implemented.\n");
     break;
    }
    PStackFree(rwsteps);
@@ -760,20 +760,20 @@ static void print_rewrite(FILE* out, ClausePos_p rewritten, long
 
 static void print_eq_unfold(FILE* out, Clause_p rewritten,
              long old_id, ClausePos_p demod,
-             PStack_p demod_pos)
+             long steps)
 {
-   PStackPointer i;
+   long i;
 
    switch(DocOutputFormat)
    {
    case pcl_format:
     pcl_print_start(out, rewritten, PCLShellLevel<1);
-    for(i=0; i<PStackGetSP(demod_pos); i++)
+    for(i=0; i<steps; i++)
     {
        fputs(PCL_RW"(", out);
     }
     fprintf(out, "%ld", old_id);
-    for(i=0; i<PStackGetSP(demod_pos); i++)
+    for(i=0; i<steps; i++)
     {
        fprintf(out, ",%ld)", demod->clause->ident);
     }
@@ -782,12 +782,12 @@ static void print_eq_unfold(FILE* out, Clause_p rewritten,
    case tstp_format:
     ClauseTSTPPrint(out, rewritten, PCLFullTerms, false);
     fputc(',', out);
-    for(i=0; i<PStackGetSP(demod_pos); i++)
+    for(i=0; i<steps; i++)
     {
        fprintf(out,"inference("PCL_RW", [status(thm)],[");
     }
     fprintf(out, "c_0_%ld", old_id);
-    for(i=0; i<PStackGetSP(demod_pos); i++)
+    for(i=0; i<steps; i++)
     {
        fprintf(out, ",c_0_%ld])",
           demod->clause->ident);
@@ -795,7 +795,7 @@ static void print_eq_unfold(FILE* out, Clause_p rewritten,
     tstp_print_end(out, "Unfolding", rewritten);
     break;
     default:
-    fprintf(out, COMCHAR" Output format not implemented.\n");
+    CommentPrint(out, " Output format not implemented.\n");
     break;
    }
 }
@@ -899,13 +899,16 @@ static void print_formula_initial(FILE* out, WFormula_p form, char* comment)
          pcl_formula_print_end(out, comment);
          break;
    case tstp_format:
-         WFormulaTSTPPrint(out, form, PCLFullTerms, false);
+         /* Use the numeric name, as all references in the protocol do
+            (the input name is part of the source info) */
+         WFormulaTSTPPrintNamed(out, form, WFormulaGetNumId(form),
+                                PCLFullTerms, false, true);
          fprintf(out, ", ");
          ClauseSourceInfoPrintTSTP(out, form->info);
          tstp_formula_print_end(out, comment);
          break;
    default:
-         fprintf(out, COMCHAR" Output format not implemented.\n");
+         CommentPrint(out, " Output format not implemented.\n");
          break;
    }
 }
@@ -940,7 +943,7 @@ static void print_fof_intro_def(FILE* out, WFormula_p form, char* comment)
     tstp_formula_print_end(out, comment);
     break;
    default:
-    fprintf(out, COMCHAR" Output format not implemented.\n");
+    CommentPrint(out, " Output format not implemented.\n");
     break;
    }
 }
@@ -979,7 +982,7 @@ static void print_fof_split_equiv(FILE* out, WFormula_p form,
     tstp_formula_print_end(out, comment);
     break;
    default:
-    fprintf(out, COMCHAR" Output format not implemented.\n");
+    CommentPrint(out, " Output format not implemented.\n");
     break;
    }
 }
@@ -1014,7 +1017,7 @@ static void print_fof_simpl(FILE* out, WFormula_p form,
          tstp_formula_print_end(out, comment);
     break;
    default:
-    fprintf(out, COMCHAR" Output format not implemented.\n");
+    CommentPrint(out, " Output format not implemented.\n");
     break;
    }
 }
@@ -1048,7 +1051,7 @@ static void print_neg_conj(FILE* out, WFormula_p form,
          tstp_formula_print_end(out, comment);
     break;
    default:
-    fprintf(out, COMCHAR" Output format not implemented.\n");
+    CommentPrint(out, " Output format not implemented.\n");
     break;
    }
 }
@@ -1082,7 +1085,7 @@ static void print_fof_nnf(FILE* out, WFormula_p form,
          tstp_formula_print_end(out, comment);
     break;
    default:
-    fprintf(out, COMCHAR" Output format not implemented.\n");
+    CommentPrint(out, " Output format not implemented.\n");
     break;
    }
 }
@@ -1117,7 +1120,7 @@ static void print_shift_quantors(FILE* out, WFormula_p form,
          tstp_formula_print_end(out, comment);
     break;
    default:
-    fprintf(out, COMCHAR" Output format not implemented.\n");
+    CommentPrint(out, " Output format not implemented.\n");
     break;
    }
 }
@@ -1152,7 +1155,7 @@ static void print_skolemize(FILE* out, WFormula_p form,
          tstp_formula_print_end(out, comment);
     break;
    default:
-    fprintf(out, COMCHAR" Output format not implemented.\n");
+    CommentPrint(out, " Output format not implemented.\n");
     break;
    }
 }
@@ -1186,7 +1189,7 @@ static void print_distribute(FILE* out, WFormula_p form,
          tstp_formula_print_end(out, comment);
     break;
    default:
-    fprintf(out, COMCHAR" Output format not implemented.\n");
+    CommentPrint(out, " Output format not implemented.\n");
     break;
    }
 }
@@ -1219,7 +1222,7 @@ static void print_annotate_question(FILE* out, WFormula_p form,
          tstp_formula_print_end(out, comment);
     break;
    default:
-    fprintf(out, COMCHAR" Output format not implemented.\n");
+    CommentPrint(out, " Output format not implemented.\n");
     break;
    }
 }
@@ -1255,7 +1258,7 @@ static void print_var_rename(FILE* out, WFormula_p form,
          tstp_formula_print_end(out, comment);
     break;
    default:
-    fprintf(out, COMCHAR" Output format not implemented.\n");
+    CommentPrint(out, " Output format not implemented.\n");
     break;
    }
 }
@@ -1337,23 +1340,24 @@ void DocClauseCreation(FILE* out, long level, Clause_p clause,
 
 /*-----------------------------------------------------------------------
 //
-// Function: DocClauseFromForm()
+// Function: doc_clause_from_form()
 //
-//   Document the creation of a clause from a conjunct of a formula.
+//   Document the creation of a clause from the formula parent, either
+//   by the inference inf (with parent as the only premise), or, if inf
+//   is NULL, as a plain quote of parent.
 //
-// Global Variables:
+// Global Variables: ClauseIdentCounter
 //
-// Side Effects    :
+// Side Effects    : Output, generates new id for clause
 //
 /----------------------------------------------------------------------*/
 
-void DocClauseFromForm(FILE* out, long level, Clause_p clause,
-                       WFormula_p parent)
+static void doc_clause_from_form(FILE* out, long level, Clause_p clause,
+                                 WFormula_p parent, char* inf)
 {
    assert(clause);
    assert(parent);
 
-   ClauseDelProp(clause, CPInputFormula);
    if(level >= 2)
    {
       switch(DocOutputFormat)
@@ -1361,21 +1365,76 @@ void DocClauseFromForm(FILE* out, long level, Clause_p clause,
       case pcl_format:
             clause->ident = ++ClauseIdentCounter;
             pcl_print_start(out, clause, PCLShellLevel<1);
-            fprintf(out, PCL_SC "(%ld)", parent->ident);
+            if(inf)
+            {
+               fprintf(out, "%s(%ld)", inf, parent->ident);
+            }
+            else
+            {
+               fprintf(out, "%ld", parent->ident);
+            }
             pcl_print_end(out, NULL, clause);
             break;
       case tstp_format:
             clause->ident = ++ClauseIdentCounter;
             ClauseTSTPPrint(out, clause, PCLFullTerms, false);
-            fprintf(out, ",inference("PCL_SC", [status(thm)],[c_0_%ld])",
-                    parent->ident);
+            if(inf)
+            {
+               fprintf(out, ",inference(%s, [status(thm)],[c_0_%ld])",
+                       inf, parent->ident);
+            }
+            else
+            {
+               fprintf(out, ", c_0_%ld", parent->ident);
+            }
             tstp_print_end(out, NULL, clause);
             break;
       default:
-            fprintf(out, COMCHAR" Output format not implemented.\n");
+            CommentPrint(out, " Output format not implemented.\n");
             break;
       }
    }
+}
+
+
+/*-----------------------------------------------------------------------
+//
+// Function: DocClauseFromForm()
+//
+//   Document the creation of a clause from a conjunct of a formula.
+//
+// Global Variables: ClauseIdentCounter
+//
+// Side Effects    : Output, generates new id for clause
+//
+/----------------------------------------------------------------------*/
+
+void DocClauseFromForm(FILE* out, long level, Clause_p clause,
+                       WFormula_p parent)
+{
+   ClauseDelProp(clause, CPInputFormula);
+   doc_clause_from_form(out, level, clause, parent, PCL_SC);
+}
+
+
+/*-----------------------------------------------------------------------
+//
+// Function: DocClauseFromClauseForm()
+//
+//   Document the conversion of a formula that already is a clause
+//   (e.g. from clausal input) into that clause (as a quote of the
+//   formula). The clause keeps its input status.
+//
+// Global Variables: ClauseIdentCounter
+//
+// Side Effects    : Output, generates new id for clause
+//
+/----------------------------------------------------------------------*/
+
+void DocClauseFromClauseForm(FILE* out, long level, Clause_p clause,
+                             WFormula_p parent)
+{
+   doc_clause_from_form(out, level, clause, parent, NULL);
 }
 
 
@@ -1450,7 +1509,7 @@ void DocClauseModification(FILE* out, long level, Clause_p clause, InfType
        break;
          /* inf_rewrite is special and handled below !*/
       default:
-       fprintf(out, COMCHAR" Clause modification %d not yet implemented.\n",op);
+       CommentPrint(out, " Clause modification %d not yet implemented.\n",op);
        break;
       }
    }
@@ -1519,7 +1578,7 @@ void DocClauseQuote(FILE* out, long level, long target_level,
        break;
 
       default:
-       fprintf(out, COMCHAR" Output format not implemented.\n");
+       CommentPrint(out, " Output format not implemented.\n");
        break;
       }
    }
@@ -1571,7 +1630,7 @@ void DocClauseRewrite(FILE* out, long level, ClausePos_p rewritten,
 /----------------------------------------------------------------------*/
 
 void DocClauseEqUnfold(FILE* out, long level, Clause_p rewritten,
-             ClausePos_p demod, PStack_p demod_pos)
+             ClausePos_p demod, long steps)
 {
    long old_id;
 
@@ -1581,7 +1640,7 @@ void DocClauseEqUnfold(FILE* out, long level, Clause_p rewritten,
       assert(rewritten);
       old_id = rewritten->ident;
       rewritten->ident = ++ClauseIdentCounter;
-      print_eq_unfold(out, rewritten, old_id, demod, demod_pos);
+      print_eq_unfold(out, rewritten, old_id, demod, steps);
    }
 
 }
@@ -1742,7 +1801,7 @@ void DocFormulaIntroDefs(FILE* out, long level, WFormula_p form,
             tstp_formula_print_end(out, comment);
             break;
       default:
-            fprintf(out, COMCHAR" Output format not implemented.\n");
+            CommentPrint(out, " Output format not implemented.\n");
             break;
       }
    }
@@ -1816,7 +1875,7 @@ void DocIntroSplitDefRest(FILE* out, long level, Clause_p clause,
             tstp_print_end(out, NULL, clause);
             break;
       default:
-            fprintf(out, COMCHAR" Output format not implemented.\n");
+            CommentPrint(out, " Output format not implemented.\n");
             break;
       }
    }
@@ -1878,7 +1937,7 @@ void DocClauseApplyDefs(FILE* out, long level, Clause_p clause,
             tstp_print_end(out, "split", clause);
             break;
       default:
-            fprintf(out, COMCHAR" Output format not implemented.\n");
+            CommentPrint(out, " Output format not implemented.\n");
             break;
       }
    }
@@ -1925,7 +1984,7 @@ void ProofLogAxioms(ClauseSet_p unprocessed)
 
       Clause_p orig = ClauseDerivFindFirst(PStackElementP(clause->derivation, 1));
       if(!orig->derivation || PStackGetSP(orig->derivation) < 2)     continue;
-      if(!DCOpHasFofArg1(PStackElementInt(orig->derivation, 0)))      continue;
+      if(!DCOpHasFofArg(PStackElementInt(orig->derivation, 0), 1))      continue;
 
       WFormula_p form = PStackElementP(orig->derivation, 1);
       while(form->derivation && PStackGetSP(form->derivation) >= 2 &&

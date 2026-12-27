@@ -85,7 +85,7 @@ OptCell opts[] =
     ReqArg, NULL,
     "Set the maximum number of negative examples (expressed as a "
     "proportion of the positive examples) to pick if the proof "
-    "listing does describe a successful proof"},
+    "listing does describe a successful proof."},
 
    {OPT_NOOPT,
     '\0', NULL,
@@ -157,7 +157,7 @@ int main(int argc, char* argv[])
    proof_steps = PCLProtCountProp(prot, PCLIsProofStep);
    neg_steps = proof_steps?neg_proportion*proof_steps:neg_examples;
    PCLProtSelectExamples(prot, neg_steps);
-   fprintf(GlobalOut, COMCHAR" Axioms:\n");
+   CommentPrint(GlobalOut, " Axioms:\n");
    PCLProtPrintPropClauses(GlobalOut, prot, PCLIsInitial, lop_format);
    fprintf(GlobalOut, ".\n\n"COMCHAR" Examples:\n");
    PCLProtPrintExamples(GlobalOut, prot);
@@ -225,7 +225,7 @@ CLState_p process_options(int argc, char* argv[])
        if(neg_proportion < 0)
        {
           Error("Option -p (--negative-example-proportion)"
-           "requires positive argument.}", USAGE_ERROR);
+           " requires a positive argument.", USAGE_ERROR);
        }
        break;
      default:

@@ -40,6 +40,14 @@ Changes
 
 #define NAME "classify_problem"
 
+/* Maximal mask lengths. The class string has SPEC_STRING_MEM-1
+   letters, but SpecTypeString() accepts and DEFAULT_MASK has one
+   more. */
+#define SPEC_CLASS_LEN     SPEC_STRING_MEM
+#define SPEC_CLASS_LEN_STR "22"
+#define RAW_CLASS_LEN      (RAW_CLASS_SIZE-1)
+#define RAW_CLASS_LEN_STR  "15"
+
 typedef enum
 {
    OPT_NOOPT=0,
@@ -65,7 +73,6 @@ typedef enum
    OPT_SINE,
    OPT_FREE_NUMBERS,
    OPT_FREE_OBJECTS,
-   OPT_DEF_CNF_OLD,
    OPT_DEF_CNF,
    OPT_MINISCOPE_LIMIT,
    OPT_MASK,
@@ -73,13 +80,9 @@ typedef enum
    OPT_NGU_ABSOLUTE,
    OPT_NGU_FEW_LIMIT,
    OPT_NGU_MANY_LIMIT,
-   OPT_NGU_FEW_COUNT,
-   OPT_NGU_MANY_COUNT,
    OPT_GPC_ABSOLUTE,
    OPT_GPC_FEW_LIMIT,
    OPT_GPC_MANY_LIMIT,
-   OPT_GPC_FEW_COUNT,
-   OPT_GPC_MANY_COUNT,
    OPT_AXIOM_MANY_LIMIT,
    OPT_AXIOM_SOME_LIMIT,
    OPT_LIT_MANY_LIMIT,
@@ -124,10 +127,8 @@ OptCell opts[] =
    {OPT_VERBOSE,
     'v', "verbose",
     OptArg, "1",
-    "Verbose comments on the progress of the program. This differs "
-    "from the output level (below) in that technical information is "
-    "printed to stderr, while the output level determines which "
-    "logical manipulations of the clauses are printed to stdout."},
+    "Verbose comments on the progress of the program, printed to "
+    "stderr."},
 
    {OPT_OUTPUT,
     'o', "output-file",
@@ -160,7 +161,7 @@ OptCell opts[] =
    {OPT_TPTP_PRINT,
     '\0', "tptp-out",
     NoArg, NULL,
-    "No effect (since not clauses/formulas are printed)."},
+    "No effect (no clauses/formulas are printed)."},
 
    {OPT_TPTP_FORMAT,
     '\0', "tptp-format",
@@ -170,13 +171,15 @@ OptCell opts[] =
    {OPT_TSTP_PARSE,
     '\0', "tstp-in",
     NoArg, NULL,
-    "Parse TSTP format instead of E-LOP (not all all optional "
-    "extensions are currently supported)."},
+    "Set TPTP-3 as the input format. TPTP-3 syntax is under ongoing "
+    "development, and any given version in E may not be "
+    "fully conforming at all times. E works on all TPTP 9.2.1 FOF "
+    "and CNF files (including includes)."},
 
    {OPT_TSTP_PRINT,
     '\0', "tstp-out",
     NoArg, NULL,
-    "No effect (since not clauses/formulas are printed)."},
+    "No effect (no clauses/formulas are printed)."},
 
    {OPT_TSTP_FORMAT,
     '\0', "tstp-format",
@@ -210,7 +213,7 @@ OptCell opts[] =
     '\0', "specsig",
     NoArg, NULL,
     "Compute and print new-style features based on the distribution "
-    "of symbols of differnt arities."},
+    "of symbols of different arities."},
 
    {OPT_GEN_TPTP_HEADER,
     'H', "generate-tptp-header",
@@ -224,16 +227,16 @@ OptCell opts[] =
     "Do not perform preprocessing on the initial clause set. "
     "Preprocessing currently removes tautologies and orders terms, "
     "literals and clauses in a certain (\"canonical\") way before "
-    "anything else happens. It also unfolds equational definitons (and "
+    "anything else happens. It also unfolds equational definitions (and "
     "removes them)."},
 
    {OPT_EQ_UNFOLD_LIMIT,
     '\0', "eq-unfold-limit",
     ReqArg, NULL,
     "During preprocessing, limit unfolding (and removing) of "
-    "equational definitions to those where the expanded definiton "
+    "equational definitions to those where the expanded definition "
     "is at most the given limit bigger (in terms of standard "
-    "weight) than the defined term.."},
+    "weight) than the defined term."},
 
    {OPT_EQ_UNFOLD_MAXCLAUSES,
     '\0', "eq-unfold-maxclauses",
@@ -257,7 +260,7 @@ OptCell opts[] =
     '\0', "free-numbers",
      NoArg, NULL,
      "Treat numbers (strings of decimal digits) as normal free function "
-    "symbols in the input. By default, number now are supposed to denote"
+    "symbols in the input. By default, numbers are supposed to denote"
     " domain constants and to be implicitly different from each other."},
 
    {OPT_FREE_OBJECTS,
@@ -265,48 +268,42 @@ OptCell opts[] =
      NoArg, NULL,
      "Treat object identifiers (strings in double quotes) as normal "
     "free function symbols in the input. By default, object identifiers "
-    "now represent domain objects and are implicitly different from "
+    "represent domain objects and are implicitly different from "
     "each other (and from numbers, unless those are declared to be free)."},
 
    {OPT_DEF_CNF,
     '\0', "definitional-cnf",
     OptArg, TFORM_RENAME_LIMIT_STR,
-    "Tune the clausification algorithm to introduces definitions for "
+    "Tune the clausification algorithm to introduce definitions for "
     "subformulae to avoid exponential blow-up. The optional argument "
     "is a fudge factor that determines when definitions are introduced. "
     "0 disables definitions completely. The default works well."},
 
-   {OPT_DEF_CNF_OLD,
-    '\0', "old-cnf",
-    OptArg, TFORM_RENAME_LIMIT_STR,
-    "As the previous option, but use the classical, well-tested "
-    "clausification algorithm as opposed to the newewst one which "
-    "avoides some algorithmic pitfalls and hence works better on "
-    "some exotic formulae. The two may produce slightly different "
-    "(but equisatisfiable) clause normal forms."},
-
    {OPT_MINISCOPE_LIMIT,
     '\0', "miniscope-limit",
     OptArg, TFORM_MINISCOPE_LIMIT_STR,
-    "Set the limit of variables to miniscope per input formula. The build-in "
-    "default is 1000. Only applies to the new (default) clausification "
-    "algorithm"},
+    "Set the maximal size (in subformulas) of a universally quantified "
+    "subformula that is miniscoped to move existential quantifiers out "
+    "of its scope. The built-in default, 2147483648, is effectively no "
+    "limit."},
 
    {OPT_MASK,
     'c', "class-mask",
     ReqArg, NULL,
-    "Provide a mask for the class description. A mask is a 13 letter "
-    "string, with positions corresponding to the class "
-    "descriptors. Any dash ('-') in the string masks out the "
-    "corresponding position in the class descriptor."},
+    "Provide a mask for the class description. A mask is a string "
+    "of 13 to " SPEC_CLASS_LEN_STR " letters, with positions corresponding "
+    "to the class descriptors. Any dash ('-') in the string masks out the "
+    "corresponding position in the class descriptor. Positions beyond "
+    "the end of the mask are not masked."},
 
    {OPT_RAW_MASK,
     '\0', "raw-mask",
     ReqArg, NULL,
-    "Provide a mask for the rawclass description. A mask is a 7 letter "
-    "string, with positions corresponding to the class "
-    "descriptors. Any dash ('-') in the string masks out the "
-    "corresponding position in the class descriptor."},
+    "Provide a mask for the rawclass description. A mask is a string "
+    "of at most " RAW_CLASS_LEN_STR " letters, with positions corresponding "
+    "to the class descriptors. Any dash ('-') in the string masks out the "
+    "corresponding position in the class descriptor. Positions beyond "
+    "the end of the mask are not masked."},
 
    {OPT_NGU_ABSOLUTE,
     'a', "ngu-absolute",
@@ -332,7 +329,7 @@ OptCell opts[] =
     '\0', "gpc-absolute",
     OptArg, "true",
     "Use absolute values (not percentages) to determine if there are few, "
-    "some, or many non-ground unit clauses."},
+    "some, or many ground positive clauses."},
 
    {OPT_GPC_FEW_LIMIT,
     '\0', "gpc-few-limit",
@@ -363,7 +360,7 @@ OptCell opts[] =
    {OPT_LIT_SOME_LIMIT,
     '\0', "lit-some-limit",
     ReqArg, NULL,
-    "Set the mimumum number of literals for a specification to be "
+    "Set the minimum number of literals for a specification to be "
     "considered to be medium size with respect to this measure."},
 
    {OPT_LIT_MANY_LIMIT,
@@ -468,7 +465,9 @@ OptCell opts[] =
     '\0', "merged-classification",
     ReqArg, NULL,
     "Perform classification that merges formula and clause properties. "
-    "The required argument is the timeout given to clausification (seconds)."},
+    "The required argument is the timeout given to clausification (seconds). "
+    "This uses the default masks, not the ones given by --class-mask and "
+    "--raw-mask."},
 
    {OPT_NOOPT,
     '\0', NULL,
@@ -871,8 +870,9 @@ int main(int argc, char* argv[])
                            fstate->axioms,
                            fstate->terms,
                            fstate->freshvars,
-                           miniscope_limit, FormulaDefLimit,
-                           true, true, true, true);
+                           miniscope_limit, DEFAULT_MINISCOPE_MODE, DEFAULT_SKOLEM_MODE,
+                           FormulaDefLimit,
+                           true, true, true, true, fstate->step_archive);
             if(!no_preproc)
             {
                ClauseSetPreprocess(fstate->axioms,
@@ -882,7 +882,8 @@ int main(int argc, char* argv[])
                                    fstate->terms,
                                    false,
                                    eqdef_incrlimit,
-                                   eqdef_maxclauses);
+                                   eqdef_maxclauses,
+                                   fstate->step_archive);
             }
             if(!specsig_classify)
             {
@@ -916,9 +917,9 @@ int main(int argc, char* argv[])
                SpecSigFeaturePrint(GlobalOut, &specsigfeatures);
                fprintf(GlobalOut, " : \n");
             }
-            DestroyScanner(in);
-            ProofStateFree(fstate);
          }
+         DestroyScanner(in);
+         ProofStateFree(fstate);
       }
    }
    CLStateFree(state);
@@ -1045,19 +1046,21 @@ CLState_p process_options(int argc, char* argv[], SpecLimits_p limits)
             miniscope_limit =  CLStateGetIntArg(handle, arg);
             break;
       case OPT_MASK:
-       mask = arg;
-       if(strlen(mask)<13)
-       {
-          Error("Option -c (--class-mask) requires at least 13-letter "
-                "string as an argument", USAGE_ERROR);
-       }
-       break;
+            mask = arg;
+            if(strlen(mask)<13 || strlen(mask)>SPEC_CLASS_LEN)
+            {
+               Error("Option -c (--class-mask) requires a string of 13 "
+                     "to " SPEC_CLASS_LEN_STR " letters as an argument",
+                     USAGE_ERROR);
+            }
+            break;
       case OPT_RAW_MASK:
             raw_mask = arg;
-            if(strlen(raw_mask)<11)
+            if(strlen(raw_mask)>RAW_CLASS_LEN)
             {
-               Error("Option -c (--class-mask) requires at least 11-letter "
-                     "string as an argument", USAGE_ERROR);
+               Error("Option --raw-mask requires a string of at most "
+                     RAW_CLASS_LEN_STR " letters as an argument",
+                     USAGE_ERROR);
             }
             break;
       case OPT_NGU_ABSOLUTE:
@@ -1165,43 +1168,14 @@ CLState_p process_options(int argc, char* argv[], SpecLimits_p limits)
 void print_help(FILE* out)
 {
    fprintf(out, "\n\
-\n\
 " NAME " " VERSION "\n\
 \n\
-Usage: classify_problem [options] [files]\n\
+Usage: " NAME " [options] [files]\n\
 \n\
 Read sets of clauses and classify them according to predefined criteria.\n\
 \n");
-   PrintOptions(stdout, opts, "Options:\n\n");
-   fprintf(out, "\n\
-Copyright (C) 1998-2009 by Stephan Schulz, " STS_MAIL "\n\
-\n\
-This program is a part of the support structure for the E equational\n\
-theorem prover. You can find the latest version of the E distribution\n\
-as well as additional information at\n"
-E_URL
-"\n\
-This program is free software; you can redistribute it and/or modify\n\
-it under the terms of the GNU General Public License as published by\n\
-the Free Software Foundation; either version 2 of the License, or\n\
-(at your option) any later version.\n\
-\n\
-This program is distributed in the hope that it will be useful,\n\
-but WITHOUT ANY WARRANTY; without even the implied warranty of\n\
-MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the\n\
-GNU General Public License for more details.\n\
-\n\
-You should have received a copy of the GNU General Public License\n\
-along with this program (it should be contained in the top level\n\
-directory of the distribution in the file COPYING); if not, write to\n\
-the Free Software Foundation, Inc., 59 Temple Place, Suite 330,\n\
-Boston, MA  02111-1307 USA\n\
-\n\
-The original copyright holder can be contacted as\n\
-\n"
-STS_SNAIL
-"\n");
-
+   PrintOptions(out, opts, "Options:\n\n");
+   fprintf(out, "\n\n" E_FOOTER);
 }
 
 

@@ -27,7 +27,12 @@ Changes
 
 #define CTE_FP_INDEX
 
-#include <clb_intmap.h>
+#if USE_INTMAPOLD
+   #include <clb_intmap_old.h>
+#else
+   #include <clb_intmap.h>
+#endif
+
 #include <clb_objtrees.h>
 #include <cte_idx_fp.h>
 
@@ -81,6 +86,11 @@ typedef void (*FPLeafPayloadPrint)(FILE* out, PObjTree_p payload, Sig_p sig);
 
 PERF_CTR_DECL(IndexUnifTimer);
 PERF_CTR_DECL(IndexMatchTimer);
+
+extern unsigned long FPIndexUnifNodes;
+extern unsigned long FPIndexUnifSkipNodes;
+extern unsigned long FPIndexMatchNodes;
+extern unsigned long FPIndexMatchSkipNodes;
 
 
 #define FPTreeCellAlloc() (FPTreeCell*)SizeMalloc(sizeof(FPTreeCell))

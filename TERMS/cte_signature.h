@@ -86,7 +86,6 @@ struct termcell;
 typedef Type_p (*PolyTypeCheckFun)(struct sigcell *sig, struct termcell *t);
 
 Type_p TypeCheckEq(struct sigcell *sig, struct termcell *t);
-Type_p TypeCheckDistinct(struct sigcell *sig, struct termcell *t);
 Type_p TypeCheckArithBinop(struct sigcell *sig, struct termcell *t);
 Type_p TypeCheckArithConv(struct sigcell *sig, struct termcell *t);
 
@@ -307,7 +306,17 @@ FunCode SigGetNewFCode(Sig_p sig, int arity, char *prefix,
 #define SigGetNewDefCode(sig, arity) \
    SigGetNewFCode((sig), (arity),"edef", &(sig)->newdef_count, FPDefFun)
 
-FunCode SigGetNewTypedSkolem(Sig_p sig, Type_p *args, int num_args, Type_p ret_type);
+// FunCode SigGetNewTypedSkolem(Sig_p sig, Type_p *args, int num_args, Type_p ret_type);
+FunCode SigGetNewTypedFCode(Sig_p sig, char* prefix, Type_p* args,
+                            int num_args, long* counter, Type_p ret_type,
+                            FunctionProperties props);
+
+#define SigGetNewTypedSkolem(sig, args, num_args, ret_type) \
+   SigGetNewTypedFCode(sig, "esk", args, num_args, \
+                       &(sig)->newpred_count, ret_type, FPDefPred)
+#define SigGetNewTypedDefCode(sig, args, num_args, ret_type) \
+   SigGetNewTypedFCode(sig, "edef", args, num_args, \
+                       &(sig)->newdef_count, ret_type, FPDefFun)
 
 /* Types */
 #define SigDefaultSort(sig)  ((sig)->type_bank->default_type)
@@ -322,7 +331,7 @@ void    SigPrintSkolemTypesTSTP(FILE* out, Sig_p sig);
 void    SigParseTFFTypeDeclaration(Scanner_p in, Sig_p sig);
 void    SigPrintTypeDeclsTSTPSelective(FILE* out, Sig_p sig, NumTree_p *symbols);
 bool    SigHasUnimplementedInterpretedSymbols(Sig_p sig);
-long    SigFCodesCollectTypes(Sig_p sig, NumTree_p fcodes, PTree_p *types);
+long    SigFCodesCollectTypes(Sig_p sig, NumTree_p fcodes, OrdSet_p *types);
 void    SigUpdateFeatureOffset(Sig_p sig, FunCode f);
 void    SigEnterLetScope(Sig_p sig, PStack_p type_decls);
 void    SigExitLetScope(Sig_p sig);

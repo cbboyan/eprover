@@ -72,6 +72,12 @@ typedef struct proofstatecell
    PStack_p      processed_callbacks; /* Handlers to be called 
                                        after clause processing  */
    PStack_p      processed_data;    /* Callback's data */
+   ClauseSet_p   step_archive;    /* The clause before each
+                                     simplification step, for
+                                     --proof-object=3 only */
+   PStack_p      step_sides;      /* Sides in step_archive that get
+                                     their terms only for the proof
+                                     output */
    FormulaSet_p  f_archive;
    PStack_p      extract_roots;
    GlobalIndices gindices;
@@ -189,6 +195,7 @@ long         ProofStateProcessDistinct(ProofState_p state);
     ClauseSetStorage((state)->processed_neg_units)+     \
     ClauseSetStorage((state)->processed_non_units)+     \
     ClauseSetStorage((state)->archive)+                 \
+    ClauseSetStorage((state)->step_archive)+            \
     TBStorage((state)->terms))
 
 #define      ProofStateProcCardinality(state)          \

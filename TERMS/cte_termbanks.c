@@ -45,6 +45,12 @@ bool TBPrintDetails = false;      /* Collect potentially expensive
                                      number of unshared nodes, size of
                                      various sub-data structures) and
                                      print them if required */
+bool TBParsingFOOLPart = false;   /* True while parsing a part of $ite
+                                     or $let that may be a term or a
+                                     formula (a branch, a definition,
+                                     the body). There, the formula
+                                     parser accepts a bare term that
+                                     ends the part. */
 
 
 /*---------------------------------------------------------------------*/
@@ -52,6 +58,10 @@ bool TBPrintDetails = false;      /* Collect potentially expensive
 /*---------------------------------------------------------------------*/
 
 typedef Term_p (*TermParseFun)(Scanner_p in, TB_p bank);
+
+static Term_p parse_fool_part(Scanner_p in, TB_p bank);
+static Term_p parse_formula_part(Scanner_p in, TB_p bank);
+static Term_p tb_subterm_parse(Scanner_p in, TB_p bank);
 
 /*---------------------------------------------------------------------*/
 /*                         Internal Functions                          */
@@ -139,7 +149,8 @@ static Term_p tb_termtop_insert(TB_p bank, Term_p t)
           (t->arity == 2 && TermIsFreeVar(t->args[0])));
    assert(t->f_code != SIG_DB_LAMBDA_CODE ||
           (t->arity == 2 && TermIsDBVar(t->args[0])));
-   assert(!TermIsPhonyApp(t) || TermIsAnyVar(t->args[0]) || TermIsLambda(t->args[0]));
+   /* Applied ite and let terms are phony applications, too */
+   assert(!TermIsPhonyApp(t) || TermIsPhonyAppTarget(t->args[0]));
    assert(!TermIsPhonyApp(t) || t->arity > 1);
 
 #ifndef NDEBUG
@@ -164,7 +175,6 @@ static Term_p tb_termtop_insert(TB_p bank, Term_p t)
       assert(!TermIsShared(t));
       new->properties = (new->properties | t->properties)/*& bank->prop_mask*/;
       TermTopFree(t);
-      TermSetBank(t, bank);
       t = new;
    }
    else
@@ -172,7 +182,6 @@ static Term_p tb_termtop_insert(TB_p bank, Term_p t)
       t->entry_no     = ++(bank->in_count);
       TermSetBank(t, bank);
       TermCellAssignProp(t,TPGarbageFlag, bank->garbage_state);
-      TermCellSetProp(t, TPIsShared); /* Groundness may change below */
       if(TermIsDBVar(t))
       {
          TermCellSetProp(t, TPHasDBSubterm);
@@ -240,7 +249,7 @@ static Term_p tb_termtop_insert(TB_p bank, Term_p t)
       {
          TermCellSetProp(t, TPHasAppVar);
          // counting applied pattern free var as a single var.
-         if(NormalizePatternAppVar(bank, t))
+         if(NormalizePatternAppVar(t))
          {
             t->f_count = 0;
             t->v_count = 1;
@@ -439,7 +448,10 @@ static Term_p parse_let_sym_def(Scanner_p in, TB_p bank, PStack_p type_decls)
       AcceptInpTok(in, Colon);
       AcceptInpTok(in, EqualSign);
 
-      Term_p rhs = TFormulaTSTPParse(in, bank);
+      /* The declared type decides whether the definition is a
+         formula or a term. */
+      Term_p rhs = TypeIsBool(GetReturnSort(type)) ?
+         parse_formula_part(in, bank) : tb_subterm_parse(in, bank);
       Term_p lhs = TermTopAlloc(id, arity);
       for(int i=0; i<arity; i++)
       {
@@ -447,9 +459,10 @@ static Term_p parse_let_sym_def(Scanner_p in, TB_p bank, PStack_p type_decls)
          VarBankPopEnv(bank->vars);
       }
       lhs = TBTermTopInsert(bank, lhs);
+      TermAssertSameSort(bank->sig, lhs, rhs);
 
       DStrFree(name);
-      return EqnTermsTBTermEncode(bank, lhs, rhs, true, PENormal);
+      return EqnTermsTBTermEncode(lhs, rhs, true, PENormal);
    }
    else
    {
@@ -457,6 +470,58 @@ static Term_p parse_let_sym_def(Scanner_p in, TB_p bank, PStack_p type_decls)
       return NULL;
    }
 }
+
+/*-----------------------------------------------------------------------
+//
+// Function: parse_fool_part()
+//
+//   Parse a part of $ite or $let that can be a formula or a term (a
+//   branch, or the body of $let).
+//
+// Global Variables: TBParsingFOOLPart
+//
+// Side Effects    : Input, memory operations, changes termbank.
+//
+/----------------------------------------------------------------------*/
+
+static Term_p parse_fool_part(Scanner_p in, TB_p bank)
+{
+   bool   old_state = TBParsingFOOLPart;
+   Term_p res;
+
+   TBParsingFOOLPart = true;
+   res = TFormulaTSTPParse(in, bank);
+   TBParsingFOOLPart = old_state;
+
+   return res;
+}
+
+
+/*-----------------------------------------------------------------------
+//
+// Function: parse_formula_part()
+//
+//   Parse a part of $ite or $let that has to be a formula (the
+//   condition of $ite, or the definition of a Boolean let symbol).
+//
+// Global Variables: TBParsingFOOLPart
+//
+// Side Effects    : Input, memory operations, changes termbank.
+//
+/----------------------------------------------------------------------*/
+
+static Term_p parse_formula_part(Scanner_p in, TB_p bank)
+{
+   bool   old_state = TBParsingFOOLPart;
+   Term_p res;
+
+   TBParsingFOOLPart = false;
+   res = TFormulaTSTPParse(in, bank);
+   TBParsingFOOLPart = old_state;
+
+   return res;
+}
+
 
 /*-----------------------------------------------------------------------
 //
@@ -933,7 +998,7 @@ Term_p TBInsertInstantiatedDeref(TB_p bank, Term_p term, DerefType deref)
       for(i=0; i<t->arity; i++)
       {
          t->args[i] =
-            TBInsertInstantiatedDeref(bank ? bank : TermGetBank(term),
+            TBInsertInstantiatedDeref(bank ? bank : TermFindBank(term),
                                       term->args[i], CONVERT_DEREF(i, limit, deref));
       }
       t = tb_termtop_insert(bank, t);
@@ -1006,26 +1071,14 @@ Term_p TBInsertNoProps(TB_p bank, Term_p term, DerefType deref)
 {
    int    i;
    Term_p t;
-   TB_p tmp_bank = TermGetBank(term);
 
    assert(term);
 
-   TermSetBank(term, bank); //Cheat because WHNF_deref() needs it, God
-                            //knows for what!
+   /* WHNF_deref() reduces term in its own bank (TermFindBank()), the
+      result is copied into bank below. */
    const int limit = DEREF_LIMIT(term, deref);
    t = problemType == PROBLEM_HO && deref == DEREF_ALWAYS ?
       WHNF_deref(term) : TermDeref(term, &deref);
-   TermSetBank(term, tmp_bank);
-#ifdef ENABLE_LFHO
-   // Clear WHNF cache if WHNF_deref set it using the temporary bank (cross-bank
-   // pollution). The term lives in tmp_bank but the cached result is allocated in
-   // bank. If bank is GC-swept independently (e.g. tmp_terms sweep), the cache
-   // pointer becomes dangling and causes a use-after-free.
-   if(bank != tmp_bank)
-   {
-      TermSetCache(term, NULL);
-   }
-#endif
    term = t;
 
    if(TermIsFreeVar(term))
@@ -1294,11 +1347,9 @@ Term_p TBInsertInstantiatedHO(TB_p bank, Term_p term, bool follow_bind)
       return term;
    }
 
-   if(TermIsFreeVar(term) && term->binding)
+   if(TermIsFreeVar(term) && term->binding && follow_bind)
    {
-      t = follow_bind ? TBInsert(bank, term->binding, DEREF_NEVER) : term;
-      TermSetBank(t, bank);
-      return t;
+      return TBInsert(bank, term->binding, DEREF_NEVER);
    }
    else if (TermIsDBVar(term))
    {
@@ -1563,7 +1614,7 @@ void TBPrintBankInOrder(FILE* out, TB_p bank)
    Term_p   cell;
    IntOrP   dummy;
 
-   for(i=0; i<TERM_STORE_HASH_SIZE; i++)
+   for(i=0; i<TermCellStoreSize(&(bank->term_store)); i++)
    {
       stack = TermTreeTraverseInit(bank->term_store.store[i]);
       while((cell = TermTreeTraverseNext(stack)))
@@ -1672,9 +1723,9 @@ void TBPrintBankTerms(FILE* out, TB_p bank)
 {
    PStack_p stack = PStackAlloc();
    Term_p term;
-   int i;
+   long i;
 
-   for(i=0; i<TERM_STORE_HASH_SIZE; i++)
+   for(i=0; i<TermCellStoreSize(&(bank->term_store)); i++)
    {
       PStackPushP(stack, bank->term_store.store[i]);
 
@@ -1719,7 +1770,6 @@ Term_p TBTermParseReal(Scanner_p in, TB_p bank, bool check_symb_prop)
    DStr_p        id;
    FuncSymbType  id_type;
    DStr_p        source_name;
-   Type_p        type;
    long          line, column;
    StreamType    type_stream;
 
@@ -1747,20 +1797,20 @@ Term_p TBTermParseReal(Scanner_p in, TB_p bank, bool check_symb_prop)
       {
          handle = ParseIte(in, bank);
       }
+      else if(TestInpId(in, "$distinct"))
+      {
+         AcceptInpId(in, "$distinct");
+         CheckInpTok(in, OpenBracket);
+         handle = tb_term_parse_arglist(in, bank, check_symb_prop, NULL);
+         handle->f_code = bank->sig->distinct_code;
+         TypeInferSort(bank->sig, handle, in);
+         handle = tb_termtop_insert(bank, handle);
+      }
       else if((id_type=TermParseOperator(in, id))==FSIdentVar)
       {
-         /* A variable may be annotated with a sort */
-         if(TestInpTok(in, Colon))
-         {
-            AcceptInpTok(in, Colon);
-            type = TypeBankParseType(in, bank->sig->type_bank);
-            handle = VarBankExtNameAssertAllocSort(bank->vars,
-                                                   DStrView(id), type);
-         }
-         else
-         {
-            handle = VarBankExtNameAssertAlloc(bank->vars, DStrView(id));
-         }
+         /* Variables are typed in their binders (or get the default
+            type), never inside terms (as in TPTP) */
+         handle = VarBankExtNameAssertAlloc(bank->vars, DStrView(id));
       }
       else
       {
@@ -1854,7 +1904,6 @@ Term_p TBTermParseSimple(Scanner_p in, TB_p bank)
    DStr_p        id;
    FuncSymbType  id_type;
    DStr_p        source_name;
-   Type_p        type;
    long          line, column;
    StreamType    type_stream;
 
@@ -1869,18 +1918,9 @@ Term_p TBTermParseSimple(Scanner_p in, TB_p bank)
 
    if((id_type=TermParseOperator(in, id))==FSIdentVar)
    {
-      /* A variable may be annotated with a sort */
-      if(TestInpTok(in, Colon))
-      {
-         AcceptInpTok(in, Colon);
-         type = TypeBankParseType(in, bank->sig->type_bank);
-         handle = VarBankExtNameAssertAllocSort(bank->vars,
-                                                DStrView(id), type);
-      }
-      else
-      {
-         handle = VarBankExtNameAssertAlloc(bank->vars, DStrView(id));
-      }
+      /* Variables are typed in their binders (or get the default
+         type), never inside terms (as in TPTP) */
+      handle = VarBankExtNameAssertAlloc(bank->vars, DStrView(id));
    }
    else
    {
@@ -2045,6 +2085,46 @@ long TBTermDelPropCount(Term_p term, TermProperties prop)
    return count;
 }
 
+/*-----------------------------------------------------------------------
+//
+// Function: TBTermSetPropCount()
+//
+//   Set properties prop in term, return number of term cells changed.
+//   Does assume that all subterms of a term with this property
+//   already not carry it!
+//
+// Global Variables: -
+//
+// Side Effects    : See above
+//
+/----------------------------------------------------------------------*/
+
+long TBTermSetPropCount(Term_p term, TermProperties prop)
+{
+   long count = 0;
+   int i;
+   PStack_p stack = PStackAlloc();
+
+   PStackPushP(stack, term);
+   while(!PStackEmpty(stack))
+   {
+      term = PStackPopP(stack);
+      if(!TermCellQueryProp(term, prop))
+      {
+         TermCellSetProp(term, prop);
+         count++;
+         for(i=0; i<term->arity; i++)
+         {
+            PStackPushP(stack, term->args[i]);
+         }
+      }
+   }
+   PStackFree(stack);
+   return count;
+}
+
+
+
 
 /*-----------------------------------------------------------------------
 //
@@ -2058,13 +2138,18 @@ long TBTermDelPropCount(Term_p term, TermProperties prop)
 //
 /----------------------------------------------------------------------*/
 
-void TBGCMarkTerm(TB_p bank, Term_p term)
+void TBGCMarkTerm(Term_p term)
 {
-   PStack_p stack = PStackAlloc();
+   TB_p bank = TermGetBank(term);
+   PStack_p stack;
    int i;
 
-   assert(bank);
    assert(term);
+   if(!bank)
+   {
+      return; /* Variable of a bank-less variable bank, not in any store */
+   }
+   stack = PStackAlloc();
 
    PStackPushP(stack, term);
    while(!PStackEmpty(stack))
@@ -2113,8 +2198,8 @@ long TBGCSweep(TB_p bank)
 
    assert(bank);
    assert(!TermIsRewritten(bank->true_term));
-   TBGCMarkTerm(bank, bank->true_term);
-   TBGCMarkTerm(bank, bank->false_term);
+   TBGCMarkTerm(bank->true_term);
+   TBGCMarkTerm(bank->false_term);
 
    for(i=0; i< bank->min_terms->size; i++)
    {
@@ -2122,7 +2207,7 @@ long TBGCSweep(TB_p bank)
 
       if(t)
       {
-         TBGCMarkTerm(bank, t);
+         TBGCMarkTerm(t);
       }
    }
    VERBOUT("Garbage collection started.\n");
@@ -2133,9 +2218,9 @@ long TBGCSweep(TB_p bank)
 #ifdef NEVER_DEFINED
    if(OutputLevel)
    {
-      fprintf(GlobalOut,
-              COMCHAR" Garbage collection reclaimed %ld unused term cells.\n",
-              recovered);
+      CommentPrint(GlobalOut,
+                   " Garbage collection reclaimed %ld unused term cells.\n",
+                   recovered);
    }
 #endif
    bank->garbage_state =
@@ -2456,7 +2541,7 @@ Term_p ParseLet(Scanner_p in, TB_p bank)
    AcceptInpTok(in, Comma);
 
    SigEnterLetScope(bank->sig, type_decls);
-   Term_p body = TFormulaTSTPParse(in, bank);
+   Term_p body = parse_fool_part(in, bank);
    SigExitLetScope(bank->sig);
 
    Term_p let_term = make_let(bank, definitions, body);
@@ -2493,13 +2578,33 @@ Term_p ParseIte(Scanner_p in, TB_p bank)
 {
    AcceptInpTok(in, IteToken);
    AcceptInpTok(in, OpenBracket);
-   Term_p cond = TFormulaTSTPParse(in, bank);
+   Term_p cond = parse_formula_part(in, bank);
    AcceptInpTok(in, Comma);
-   Term_p if_true = TFormulaTSTPParse(in, bank);
+   Term_p if_true = parse_fool_part(in, bank);
    AcceptInpTok(in, Comma);
-   Term_p if_false = TFormulaTSTPParse(in, bank);
+   Term_p if_false = parse_fool_part(in, bank);
    AcceptInpTok(in, CloseBracket);
 
+   return TBIteTermAlloc(bank, cond, if_true, if_false);
+}
+
+/*-----------------------------------------------------------------------
+//
+// Function: TBIteTermAlloc()
+//
+//   Return the shared ite term $ite(cond, if_true, if_false). cond
+//   must be Boolean, and if_true and if_false must have the same
+//   type, which is the type of the result.
+//
+// Global Variables: -
+//
+// Side Effects    : Memory operations, exits on type errors
+//
+/----------------------------------------------------------------------*/
+
+Term_p TBIteTermAlloc(TB_p bank, Term_p cond, Term_p if_true,
+                      Term_p if_false)
+{
    Term_p res = TermTopAlloc(SIG_ITE_CODE, 3);
    res->args[0] = cond;
    res->args[1] = if_true;
@@ -2525,7 +2630,7 @@ Term_p ParseIte(Scanner_p in, TB_p bank)
 //
 /----------------------------------------------------------------------*/
 
-Term_p NormalizePatternAppVar(TB_p bank, Term_p s)
+Term_p NormalizePatternAppVar(Term_p s)
 {
    if(TermIsFreeVar(s))
    {
@@ -2533,9 +2638,8 @@ Term_p NormalizePatternAppVar(TB_p bank, Term_p s)
    }
 
    assert(TermIsAppliedFreeVar(s));
-   assert(bank);
 
-   s = LambdaEtaReduceDB(bank, s);
+   s = LambdaEtaReduceDB(s);
    bool all_dbs = true;
    for(long i=1; i<s->arity && all_dbs; i++)
    {

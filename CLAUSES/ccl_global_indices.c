@@ -66,6 +66,7 @@ void GlobalIndicesNull(GlobalIndices_p indices)
    indices->pm_into_index = NULL;
    indices->pm_negp_index = NULL;
    indices->pm_from_index = NULL;
+   indices->rw_bw_legacy_depth = false;
    SetExtIntoIdx(indices, NULL);
    SetExtFromIdx(indices, NULL);
 }
@@ -76,6 +77,10 @@ void GlobalIndicesNull(GlobalIndices_p indices)
 // Function: GlobalIndicesInit()
 //
 //   Initialize the global indices as required by the parameters.
+//   Indexed paramodulation needs both the from and the into index
+//   (the latter also determines the negative-literal index). If
+//   either of them is "NoIndex", paramodulation indexing is
+//   disabled altogether and none of the three is created.
 //
 // Global Variables: -
 //
@@ -88,36 +93,31 @@ void GlobalIndicesInit(GlobalIndices_p indices,
                        char* rw_bw_index_type,
                        char* pm_from_index_type,
                        char* pm_into_index_type,
+                       bool  rw_bw_legacy_depth,
                        int   ext_rules_max_depth)
 {
-   FPIndexFunction indexfun;
+   FPIndexFunction indexfun, from_indexfun, into_indexfun;
 
    // fprintf(GlobalOut, COMCHAR" GlobalIndicesInit(%p, <>, %s, %s, %s)\n", indices, rw_bw_index_type, pm_from_index_type, pm_into_index_type);
 
    indices->sig = sig;
+   indices->rw_bw_legacy_depth = rw_bw_legacy_depth;
    indexfun = GetFPIndexFunction(rw_bw_index_type);
    strcpy(indices->rw_bw_index_type, rw_bw_index_type);
    if(indexfun)
    {
       indices->bw_rw_index = FPIndexAlloc(indexfun, sig, SubtermBWTreeFreeWrapper);
    }
-   indexfun = GetFPIndexFunction(pm_from_index_type);
+   from_indexfun = GetFPIndexFunction(pm_from_index_type);
+   into_indexfun = GetFPIndexFunction(pm_into_index_type);
    strcpy(indices->pm_from_index_type, pm_from_index_type);
-   if(indexfun)
-   {
-      indices->pm_from_index = FPIndexAlloc(indexfun, sig, SubtermOLTreeFreeWrapper);
-   }
-   indexfun = GetFPIndexFunction(pm_into_index_type);
    strcpy(indices->pm_into_index_type, pm_into_index_type);
-   if(indexfun)
-   {
-      indices->pm_into_index = FPIndexAlloc(indexfun, sig, SubtermOLTreeFreeWrapper);
-   }
-   indexfun = GetFPIndexFunction(pm_into_index_type);
    strcpy(indices->pm_negp_index_type, pm_into_index_type);
-   if(indexfun)
+   if(from_indexfun && into_indexfun)
    {
-      indices->pm_negp_index = FPIndexAlloc(indexfun, sig, SubtermOLTreeFreeWrapper);
+      indices->pm_from_index = FPIndexAlloc(from_indexfun, sig, SubtermOLTreeFreeWrapper);
+      indices->pm_into_index = FPIndexAlloc(into_indexfun, sig, SubtermOLTreeFreeWrapper);
+      indices->pm_negp_index = FPIndexAlloc(into_indexfun, sig, SubtermOLTreeFreeWrapper);
    }
 
    assert(problemType != PROBLEM_NOT_INIT);
@@ -197,6 +197,7 @@ void GlobalIndicesReset(GlobalIndices_p indices)
                      indices->rw_bw_index_type,
                      indices->pm_from_index_type,
                      indices->pm_into_index_type,
+                     indices->rw_bw_legacy_depth,
                      GetExtMaxDepth(indices));
 }
 
@@ -225,7 +226,8 @@ void GlobalIndicesInsertClause(GlobalIndices_p indices, Clause_p clause,
    if(indices->bw_rw_index)
    {
       PERF_CTR_ENTRY(BWRWIndexTimer);
-      SubtermIndexInsertClause(indices->bw_rw_index, clause, lambda_demod);
+      SubtermIndexInsertClause(indices->bw_rw_index, clause, lambda_demod,
+                               indices->rw_bw_legacy_depth);
       PERF_CTR_EXIT(BWRWIndexTimer);
    }
 
@@ -277,7 +279,8 @@ void GlobalIndicesDeleteClause(GlobalIndices_p indices, Clause_p clause, bool la
    if(indices->bw_rw_index)
    {
       PERF_CTR_ENTRY(BWRWIndexTimer);
-      SubtermIndexDeleteClause(indices->bw_rw_index, clause, lambda_demod);
+      SubtermIndexDeleteClause(indices->bw_rw_index, clause, lambda_demod,
+                               indices->rw_bw_legacy_depth);
       PERF_CTR_EXIT(BWRWIndexTimer);
    }
 
@@ -326,10 +329,6 @@ void GlobalIndicesInsertClauseSet(GlobalIndices_p indices,
 
    // fprintf(GlobalOut, "GlobalIndicesInsertClauseSet(%p, %p)\n", indices, set);
 
-   if(!indices->bw_rw_index)
-   {
-      return;
-   }
    for(handle=set->anchor->succ; handle!=set->anchor; handle=handle->succ)
    {
       GlobalIndicesInsertClause(indices, handle, lambda_demod);

@@ -59,10 +59,11 @@ Changes
 //
 /----------------------------------------------------------------------*/
 
-long ComputeAllOrderedFactors(TB_p bank, OCB_p ocb,
+long ComputeAllOrderedFactors(OCB_p ocb,
                Clause_p clause, ClauseSet_p store,
                VarBank_p freshvars)
 {
+   TB_p bank = ClauseGetBank(clause);
    Clause_p    factor;
    Eqn_p       test;
    ClausePos_p pos1, pos2;
@@ -82,11 +83,11 @@ long ComputeAllOrderedFactors(TB_p bank, OCB_p ocb,
     {
        factor_count++;
        factor->proof_depth = clause->proof_depth+1;
-       factor->proof_size  = clause->proof_size+1;
+       factor->proof_size  = ProofSizeInf(clause->proof_size, 0);
        ClauseSetTPTPType(factor, ClauseQueryTPTPType(clause));
        ClauseSetProp(factor, ClauseGiveProps(clause, CPIsSOS));
        DocClauseCreationDefault(factor, inf_factor,clause,NULL);
-            ClausePushDerivation(factor, DCOrderedFactor, clause, NULL);
+       ClausePushDerivation(factor, DCOrderedFactor, clause);
        ClauseSetInsert(store, factor);
     }
     test = ClausePosNextOrderedFactorLiterals(pos1, pos2);
@@ -111,10 +112,11 @@ long ComputeAllOrderedFactors(TB_p bank, OCB_p ocb,
 //
 /----------------------------------------------------------------------*/
 
-long ComputeAllEqualityFactors(TB_p bank, OCB_p ocb,
+long ComputeAllEqualityFactors(OCB_p ocb,
                Clause_p clause, ClauseSet_p store,
                VarBank_p freshvars)
 {
+   TB_p bank = ClauseGetBank(clause);
    Clause_p    factor;
    Eqn_p       test;
    ClausePos_p pos1, pos2;
@@ -138,12 +140,13 @@ long ComputeAllEqualityFactors(TB_p bank, OCB_p ocb,
             assert(factor);
             factor_count++;
             factor->proof_depth = clause->proof_depth+1;
-            factor->proof_size  = clause->proof_size+1;
+            factor->proof_size  = ProofSizeInf(clause->proof_size, 0);
             ClauseSetTPTPType(factor, ClauseQueryTPTPType(clause));
             ClauseSetProp(factor, ClauseGiveProps(clause, CPIsSOS));
             DocClauseCreationDefault(factor, inf_efactor, clause, NULL);
-            ClausePushDerivation(factor, is_ho ? DPSetIsHO(DCEqFactor) : DCEqFactor,
-                                 clause, NULL);
+            ClausePushDerivation(factor,
+                                 is_ho ? DPSetIsHO(DCEqFactor) : DCEqFactor,
+                                 clause);
             ClauseSetInsert(store, factor);
          }
          test = ClausePosNextEqualityFactorSides(pos1, pos2);

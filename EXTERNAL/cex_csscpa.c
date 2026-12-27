@@ -84,7 +84,7 @@ static void print_csscpa_state(CSSCPAState_p state,
                 ClauseStatusType clause_status,
                 Clause_p clause)
 {
-   fprintf(GlobalOut,COMCHAR" CSSCPAState: %-10s",ClauseStatusString(clause_status));
+   CommentPrint(GlobalOut," CSSCPAState: %-10s",ClauseStatusString(clause_status));
    fprintf(GlobalOut,
       " by %d, %ld, %ld, %ld (system, clauses,literals,weight)\n",
       clause ? ClauseQueryCSSCPASource(clause) : 0,
@@ -130,7 +130,7 @@ static long collect_subsumed(Clause_p clause, ClauseSet_p set,
    }
    else
    {
-      while((handle = ClauseSetFindSubsumedClause(set, position,
+      while((handle = ClauseSetFindMultiSetSubsumedClause(set, position,
                     clause)))
       {
     PStackPushP(subsumed, handle);
@@ -289,7 +289,7 @@ bool CSSCPAProcessClause(CSSCPAState_p state, Clause_p clause,
       clause_status = rejected;
       if(OutputLevel)
       {
-    fprintf(GlobalOut, COMCHAR" Clause %ld rejected (Tautology)\n",
+    CommentPrint(GlobalOut, " Clause %ld rejected (Tautology)\n",
        clause->ident);
       }
       ClauseFree(clause);
@@ -305,11 +305,11 @@ bool CSSCPAProcessClause(CSSCPAState_p state, Clause_p clause,
           (handle=UnitClauseSetSubsumesClause(state->neg_units,
                   clause))) ||
          ((ClauseLiteralNumber(clause)>1) &&
-          (handle=ClauseSetSubsumesClause(state->non_units, clause))))
+          (handle=ClauseSetMultiSetSubsumesClause(state->non_units, clause))))
       {
          if(OutputLevel)
          {
-       fprintf(GlobalOut, COMCHAR" Clause %ld rejected (subsumed by %ld)\n",
+       CommentPrint(GlobalOut, " Clause %ld rejected (subsumed by %ld)\n",
           clause->ident,handle->ident);
          }
          clause_status = rejected;
@@ -367,8 +367,8 @@ bool CSSCPAProcessClause(CSSCPAState_p state, Clause_p clause,
        state->weight   -= handle->weight;
             if(OutputLevel)
             {
-          fprintf(GlobalOut,
-             COMCHAR" Clause %ld removed from list (subsumed by %ld)\n",
+          CommentPrint(GlobalOut,
+             " Clause %ld removed from list (subsumed by %ld)\n",
              handle->ident, clause->ident);
             }
        ClauseSetDeleteEntry(handle);
@@ -391,8 +391,8 @@ bool CSSCPAProcessClause(CSSCPAState_p state, Clause_p clause,
     }
          if(OutputLevel)
          {
-       fprintf(GlobalOut,
-          COMCHAR" Clause %ld accepted from %d (%s)\n",
+       CommentPrint(GlobalOut,
+          " Clause %ld accepted from %d (%s)\n",
           clause->ident, ClauseQueryCSSCPASource(clause),
             ClauseStatusString(clause_status));
          }
@@ -401,7 +401,7 @@ bool CSSCPAProcessClause(CSSCPAState_p state, Clause_p clause,
       {
          if(OutputLevel)
          {
-       fprintf(GlobalOut, COMCHAR" Clause %ld rejected (weighty)\n",
+       CommentPrint(GlobalOut, " Clause %ld rejected (weighty)\n",
           clause->ident);
          }
          clause_status = rejected;

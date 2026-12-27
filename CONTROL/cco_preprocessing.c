@@ -43,44 +43,6 @@
 /*---------------------------------------------------------------------*/
 
 
-/*-----------------------------------------------------------------------
-//
-// Function: ProofStateIntroduceGroundTermDefs()
-//
-//
-//
-// Global Variables:
-//
-// Side Effects    :
-//
-/----------------------------------------------------------------------*/
-
-long ProofStateIntroduceGroundTermDefs(ProofState_p proofstate,
-                                       HeuristicParms_p h_parms)
-{
-   long res = 0;
-   Clause_p handle;
-   PTree_p terms_to_define;
-
-   printf("ProofStateIntroduceGroundTermDefs()...\n");
-
-   for(handle = proofstate->axioms->anchor->succ;
-       handle!=proofstate->axioms->anchor;
-       handle = handle->succ)
-   {
-      if(ClauseIsConjecture(handle))
-      {
-         ClauseCollectGroundTerms(handle, &terms_to_define,
-                                  h_parms->add_goal_defs_subterms,
-                                  h_parms->add_goal_defs_pos,
-                                  h_parms->add_goal_defs_neg);
-      }
-   }
-
-   printf("...ProofStateIntroduceGroundTermDefs()\n");
-   return res;
-}
-
 
 /*-----------------------------------------------------------------------
 //
@@ -112,7 +74,8 @@ long ProofStateClausalPreproc(ProofState_p proofstate,
                                             proofstate->terms,
                                             h_parms->replace_inj_defs,
                                             h_parms->eqdef_incrlimit,
-                                            h_parms->eqdef_maxclauses);
+                                            h_parms->eqdef_maxclauses,
+                                            proofstate->step_archive);
       VERBOUT("Clausal preprocessing complete.\n");
    }
 
@@ -121,7 +84,9 @@ long ProofStateClausalPreproc(ProofState_p proofstate,
                                                     proofstate->archive,
                                                     proofstate->tmp_terms,
                                                     h_parms->eqdef_incrlimit,
-                                                    h_parms->eqdef_maxclauses);
+                                                    h_parms->eqdef_maxclauses,
+                                                    proofstate->step_archive,
+                                                    proofstate->step_sides);
 
    if(problemType == PROBLEM_HO && h_parms->inst_choice_max_depth >= 0)
    {
@@ -133,7 +98,8 @@ long ProofStateClausalPreproc(ProofState_p proofstate,
    if(h_parms->preinstantiate_induction)
    {
       PreinstantiateInduction(proofstate->f_ax_archive, proofstate->axioms,
-                              proofstate->archive, proofstate->terms);
+                              proofstate->archive, proofstate->terms,
+                              proofstate->step_archive);
    }
 
    if(problemType == PROBLEM_FO && h_parms->bce)
@@ -150,6 +116,14 @@ long ProofStateClausalPreproc(ProofState_p proofstate,
       PredicateElimination(proofstate->axioms, proofstate->archive,
                            h_parms, proofstate->terms,
                            proofstate->tmp_terms, proofstate->freshvars);
+   }
+   if(h_parms->add_goal_defs_pos || h_parms->add_goal_defs_neg)
+   {
+      ClauseSetGDTransform(proofstate->terms,
+                           proofstate->axioms,
+                           h_parms->add_goal_defs_pos,
+                           h_parms->add_goal_defs_neg,
+                           h_parms->add_goal_defs_subterms);
    }
    return preproc_removed;
 }

@@ -28,8 +28,13 @@ Changes
 
 #define CCL_FCVINDEXING
 
+#if USE_INTMAPOLD
+   #include <clb_intmap_old.h>
+#else
+   #include <clb_intmap.h>
+#endif
+
 #include <ccl_freqvectors.h>
-#include <clb_intmap.h>
 
 /*---------------------------------------------------------------------*/
 /*                    Data type declarations                           */
@@ -38,6 +43,13 @@ Changes
 
 PERF_CTR_DECL(FVIndexTimer);
 
+
+/* Upper bound for max_symbols and symbol_slack. Feature vectors have
+   at most 4X+6 entries for X symbols (all features), so with this
+   bound neither original symbols + slack nor the vector size in bytes
+   can overflow. Larger vectors than memory allows still fail with
+   "Out of Memory". */
+#define FVI_MAX_SYMBOLS ((LONG_MAX/(long)sizeof(long) - 64)/8)
 
 typedef struct fvindex_parms_cell
 {
@@ -50,14 +62,20 @@ typedef struct fvindex_parms_cell
 
 
 
+/* A node of the index. The path from the root to a leaf (final
+   node) spells out a feature vector. The leaf owns one copy of this
+   vector, and all clauses stored at the leaf reference it (as their
+   feature_vec) while they are in the index. */
+
 typedef struct fv_index_cell
 {
-   bool     final;
-   long     clause_count;
+   bool         final;
+   long         clause_count;
+   FreqVector_p vec;           /* Only for final nodes, else NULL */
    union
    {
       IntMap_p successors;
-      PTree_p  clauses;
+      OrdSet_p  clauses;
    }u1;
 }FVIndexCell, *FVIndex_p;
 
@@ -104,13 +122,21 @@ void        FVIAnchorFree(FVIAnchor_p junk);
 #define FVIndexStorage(index) ((index)?(index)->storage:0)
 
 FVIndex_p   FVIndexGetNextNonEmptyNode(FVIndex_p node, long key);
-void        FVIndexInsert(FVIAnchor_p index, FreqVector_p vec_clause);
+void        FVIndexInsert(FVIAnchor_p index, Clause_p clause);
 
 bool        FVIndexDelete(FVIAnchor_p index, Clause_p clause);
 
 long        FVIndexCountNodes(FVIndex_p index, bool leaves, bool empty);
 
-FVPackedClause_p FVIndexPackClause(Clause_p clause, FVIAnchor_p anchor);
+FreqVector_p FVIndexComputeVector(FVIAnchor_p anchor, Clause_p clause);
+void         ClauseComputeFeatureVector(Clause_p clause, FVIAnchor_p anchor);
+void         ClauseDropFeatureVector(Clause_p clause);
+FreqVector_p ClauseGetFeatureVector(Clause_p clause, FVIAnchor_p anchor,
+                                    bool *is_temp);
+#ifndef NDEBUG
+bool         ClauseFeatureVectorIsValid(Clause_p clause,
+                                        FVIAnchor_p anchor);
+#endif
 
 void        FVIndexPrint(FILE* out, FVIndex_p index, bool fullterms);
 #endif

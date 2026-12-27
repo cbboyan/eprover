@@ -28,15 +28,64 @@
 #include <clb_numxtrees.h>
 #include <ccl_tformulae.h>
 #include <ccl_clausesets.h>
+#include <ccl_formulasets.h>
 
 /*---------------------------------------------------------------------*/
 /*                    Data type declarations                           */
 /*---------------------------------------------------------------------*/
 
+/* Miniscoping algorithm used during clausification */
+
+typedef enum
+{
+   MSClassic,   /* Top-down, TFormulaMiniScope3() */
+   MSBottomUp   /* Bottom-up with free-variable sets, TFormulaMiniScope4() */
+}MiniScopeMode;
+
+#define DEFAULT_MINISCOPE_MODE MSBottomUp
+
+/* Skolemization: arguments of the Skolem term for an existential
+   quantor */
+
+typedef enum
+{
+   SKOuter,     /* All universally quantified variables in scope */
+   SKInner      /* Only those the existential subformula depends on
+                   (its free variables, with the arguments of enclosing
+                   Skolem terms for enclosing existential variables) */
+}SkolemMode;
+
+#define DEFAULT_SKOLEM_MODE SKOuter
+
+/* Skolemization in proof objects: one step per formula, listing all
+   new Skolem symbols, or one step per existential quantor (with the
+   eliminated variable and its Skolem term), as the TPTP derivation
+   standard suggests. The latter archives every intermediate formula,
+   so proof objects can become very large. */
+
+typedef enum
+{
+   SKPSingle,
+   SKPStepwise
+}SkolemProofMode;
+
+#define DEFAULT_SKOLEM_PROOF_MODE SKPSingle
+
+/* Default maximal size of miniscoped subformulas. This value (also
+   TFORM_MINISCOPE_LIMIT_STR) is effectively no limit. */
+#define DEFAULT_MINISCOPE_LIMIT 2147483648L
+
 
 /*---------------------------------------------------------------------*/
 /*                Exported Functions and Variables                     */
 /*---------------------------------------------------------------------*/
+
+extern char* MiniScopeModeNames[];
+extern char* SkolemModeNames[];
+extern char* SkolemProofModeNames[];
+extern SkolemProofMode SkolemProof;
+CHEAP_PERF_CTR_DECL(MiniScopeTimer);
+CHEAP_PERF_CTR_DECL(SkolemTimer);
 
 #define TFORM_MANY_CLAUSES LONG_MAX
 #define TFORM_MANY_LIMIT   1024
@@ -60,10 +109,15 @@ TFormula_p TFormulaSimplify(TB_p terms, TFormula_p form, long quopt_limit);
 TFormula_p TFormulaNNF(TB_p terms, TFormula_p form, int polarity);
 
 TFormula_p TFormulaMiniScope(TB_p terms,  TFormula_p form);
+TFormula_p TFormulaMiniScope4(TB_p terms, TFormula_p form,
+                              long miniscope_limit);
 
 TFormula_p TFormulaVarRename(TB_p terms, TFormula_p form);
 
 TFormula_p TFormulaSkolemizeOutermost(TB_p terms, TFormula_p form);
+void       WTFormulaSkolemizeSteps(WFormula_p form, TB_p terms,
+                                   SkolemMode skolem_mode,
+                                   FormulaSet_p archive);
 
 TFormula_p TFormulaDistributeDisjunctions(TB_p terms, TFormula_p form);
 
@@ -75,7 +129,10 @@ void WTFormulaConjunctiveNF(WFormula_p form, TB_p terms);
 /*                              bool fool_unroll); */
 void WTFormulaConjunctiveNF3(WFormula_p form, TB_p terms,
                              long miniscope_limit,
-                             bool fool_unroll);
+                             MiniScopeMode miniscope_mode,
+                             SkolemMode skolem_mode,
+                             bool fool_unroll,
+                             FormulaSet_p archive);
 
 
 #endif

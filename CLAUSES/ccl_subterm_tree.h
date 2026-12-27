@@ -38,10 +38,10 @@ Changes
 
 typedef struct bw_rw_payload
 {
-   PTree_p rw_rest; /* Of clauses in which the subterm appears in a
+   OrdSet_p rw_rest; /* Of clauses in which the subterm appears in a
                        privileged position with restricted rewriting
                        */
-   PTree_p rw_full; /* Of clauses in which it appears unrestricted */
+   OrdSet_p rw_full; /* Of clauses in which it appears unrestricted */
 }BWRWPayload;
 
 
@@ -80,6 +80,7 @@ void         SubtermOccFree(SubtermOcc_p soc);
 void         SubtermPosFree(SubtermOcc_p soc);
 
 int CmpSubtermCells(const void *soc1, const void *soc2);
+int CmpSubtermOccRefs(const void *e1, const void *e2);
 
 void         SubtermBWTreeFree(SubtermTree_p root);
 void         SubtermBWTreeFreeWrapper(void *junk);
@@ -106,8 +107,3 @@ void SubtermTreePrintDummy(FILE* out, SubtermTree_p root, Sig_p sig);
 /*---------------------------------------------------------------------*/
 /*                        End of File                                  */
 /*---------------------------------------------------------------------*/
-
-
-
-
-

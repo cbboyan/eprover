@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## About This Fork
 
-This is a fork of [E Prover](http://www.eprover.org) (version 3.2 "Singbulli"), an equational theorem prover for first-order and higher-order logic. The `master` branch focuses on bug fixes (primarily in higher-order reasoning). The `enigma` branch maintains an ML-based clause selection guidance system — do not touch that branch unless explicitly asked.
+This is a fork of [E Prover](http://www.eprover.org) (version 3.6.6), an equational theorem prover for first-order and higher-order logic. The `master` branch focuses on bug fixes (primarily in higher-order reasoning). The `enigma` branch maintains an ML-based clause selection guidance system — do not touch that branch unless explicitly asked.
 
 The user ("yan") co-authors heuristic weight functions; files with `yan` in author comments are in `HEURISTICS/` (e.g., `che_levweight.c`, `che_prefixweight.c`, `che_strucweight.c`, `che_termweight.c`, `che_termweights.c`, `che_tfidfweight.c`, `che_treeweight.c`).
 
@@ -13,14 +13,11 @@ The user ("yan") co-authors heuristic weight functions; files with `yan` in auth
 ```sh
 # First-order only (in-place build):
 ./configure
-make -j$(nproc) rebuild
+make -j6
 
 # Higher-order enabled (needed to run/test HO bugs):
 ./configure --enable-ho
-make -j$(nproc) rebuild
-
-# After config change, always use rebuild (not plain make):
-make -j$(nproc) rebuild
+make -j6
 ```
 
 Binaries land in `PROVER/`:
@@ -52,7 +49,7 @@ There is no automated test suite invocation (no `make test`). Testing is done by
 
 ## enigmatic-features Tool
 
-`SIMPLE_APPS/enigmatic-features` computes ENIGMA feature vectors from TPTP files (cnf/fof/tff/thf). Built via `make -j$(nproc) enigmatic-features` in `SIMPLE_APPS/`.
+`SIMPLE_APPS/enigmatic-features` computes ENIGMA feature vectors from TPTP files (cnf/fof/tff/thf). Built via `make -j3 enigmatic-features` in `SIMPLE_APPS/`.
 
 ```sh
 enigmatic-features -f <features> [options] input.p

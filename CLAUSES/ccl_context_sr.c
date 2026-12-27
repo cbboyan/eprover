@@ -50,7 +50,8 @@ Changes
 // Function: ClauseContextualSimplifyReflect()
 //
 //   Perform contextial-simplify-reflect with all clauses in set on
-//   clause. Return number of literals deleted.
+//   clause. Return number of literals deleted. A full proof object
+//   keeps the clause before each step in step_archive.
 //
 // Global Variables: -
 //
@@ -58,13 +59,16 @@ Changes
 //
 /----------------------------------------------------------------------*/
 
-int ClauseContextualSimplifyReflect(ClauseSet_p set, Clause_p clause)
+int ClauseContextualSimplifyReflect(ClauseSet_p set, Clause_p clause,
+                                    ClauseSet_p step_archive)
 {
    Eqn_p handle;
    int res = 0;
    Clause_p subsumer;
    PStack_p lit_stack = ClauseToStack(clause);
 
+   /* The clause changes, so it must not have a feature vector */
+   assert(!clause->feature_vec);
    clause->weight = ClauseStandardWeight(clause);
 
    while(!PStackEmpty(lit_stack))
@@ -74,7 +78,7 @@ int ClauseContextualSimplifyReflect(ClauseSet_p set, Clause_p clause)
       ClauseFlipLiteralSign(clause, handle);
       ClauseSubsumeOrderSortLits(clause);
 
-      subsumer = ClauseSetSubsumesClause(set, clause);
+      subsumer = ClauseSetPlainSubsumesClause(set, clause);
 
       if(subsumer)
       {
@@ -83,13 +87,19 @@ int ClauseContextualSimplifyReflect(ClauseSet_p set, Clause_p clause)
             ClauseSetProp(clause, CPIsSOS);
          }
          ClauseDelProp(clause, CPInitial|CPLimitedRW);
+         /* The literal was negated above to look for a subsuming
+            clause, so it gets its sign back while the clause is
+            archived */
+         ClauseFlipLiteralSign(clause, handle);
+         ClauseArchiveStep(step_archive, clause);
+         ClauseFlipLiteralSign(clause, handle);
          ClauseRemoveLiteral(clause, handle);
          assert(clause->weight == ClauseStandardWeight(clause));
          DocClauseModificationDefault(clause,
                                       inf_context_simplify_reflect,
                                       subsumer);
          res++;
-         ClausePushDerivation(clause, DCContextSR, subsumer, NULL);
+         ClausePushDerivation(clause, DCContextSR, subsumer);
       }
       else
       {
@@ -122,18 +132,23 @@ long ClauseSetFindContextSRClauses(ClauseSet_p set, Clause_p clause,
    Eqn_p handle;
    long old_sp = PStackGetSP(res);
    PStack_p lit_stack = ClauseToStack(clause);
+   /* The clauses with a flipped literal have different feature
+      vectors, so the clause's own one (valid again afterwards) must
+      not be used for them */
+   FreqVector_p feature_vec = clause->feature_vec;
 
    assert(clause->weight == ClauseStandardWeight(clause));
 
-
+   clause->feature_vec = NULL;
    while(!PStackEmpty(lit_stack))
    {
       handle = PStackPopP(lit_stack);
       ClauseFlipLiteralSign(clause, handle);
       ClauseSubsumeOrderSortLits(clause);
-      ClauseSetFindSubsumedClauses(set, clause, res);
+      ClauseSetFindPlainSubsumedClauses(set, clause, res);
       ClauseFlipLiteralSign(clause, handle);
    }
+   clause->feature_vec = feature_vec;
    PStackFree(lit_stack);
    return PStackGetSP(res) - old_sp;
 }

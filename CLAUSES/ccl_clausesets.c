@@ -573,54 +573,41 @@ void ClauseSetPDTIndexedInsert(ClauseSet_p set, Clause_p newclause)
 
 /*-----------------------------------------------------------------------
 //
-// Function: ClauseSetIndexedInsert()
-//
-//   Insert an FVPackedClause clause into the set, taking care od of
-//   all existing indexes.
-//
-// Global Variables: -
-//
-// Side Effects    : -
-//
-/----------------------------------------------------------------------*/
-
-void ClauseSetIndexedInsert(ClauseSet_p set, FVPackedClause_p newclause)
-{
-   if(!set->demod_index)
-   {
-      ClauseSetInsert(set, newclause->clause);
-   }
-   else
-   {
-      ClauseSetPDTIndexedInsert(set, newclause->clause);
-   }
-   if(set->fvindex)
-   {
-      FVIndexInsert(set->fvindex, newclause);
-      ClauseSetProp(newclause->clause, CPIsSIndexed);
-   }
-}
-
-
-/*-----------------------------------------------------------------------
-//
 // Function: ClauseSetIndexedInsertClause()
 //
-//   Insert a plain clause into the set, taking care od of
-//   all existing indexes.
+//   Insert a clause into the set, taking care of all existing
+//   indexes. In an FV-indexed set, the clause's own feature vector is
+//   used (and computed if it has none), and the clause then
+//   references the vector of its index leaf. Otherwise, any feature
+//   vector of the clause is freed.
 //
 // Global Variables: -
 //
-// Side Effects    : -
+// Side Effects    : Changes set and clause
 //
 /----------------------------------------------------------------------*/
 
 void ClauseSetIndexedInsertClause(ClauseSet_p set, Clause_p newclause)
 {
-   FVPackedClause_p pclause = FVIndexPackClause(newclause, set->fvindex);
    assert(newclause->weight == ClauseStandardWeight(newclause));
-   ClauseSetIndexedInsert(set, pclause);
-   FVUnpackClause(pclause);
+
+   if(!set->demod_index)
+   {
+      ClauseSetInsert(set, newclause);
+   }
+   else
+   {
+      ClauseSetPDTIndexedInsert(set, newclause);
+   }
+   if(set->fvindex)
+   {
+      FVIndexInsert(set->fvindex, newclause);
+      ClauseSetProp(newclause, CPIsSIndexed);
+   }
+   else
+   {
+      ClauseDropFeatureVector(newclause);
+   }
 }
 
 
@@ -687,7 +674,9 @@ Clause_p ClauseSetExtractEntry(Clause_p clause)
    }
    if(ClauseQueryProp(clause, CPIsSIndexed))
    {
-      FVIndexDelete(clause->set->fvindex, clause);
+      bool found = FVIndexDelete(clause->set->fvindex, clause);
+
+      UNUSED(found); assert(found);
       ClauseDelProp(clause, CPIsSIndexed);
    }
    clause_set_extract_entry(clause);
@@ -1457,6 +1446,34 @@ void ClauseSetRemoveEvaluations(ClauseSet_p set)
    }
 }
 
+/*-----------------------------------------------------------------------
+//
+// Function: ClauseSetApplyFun()
+//
+//   Apply fun to all clauses in set. Return the sum of the return
+//   values.
+//
+// Global Variables: -
+//
+// Side Effects    : -
+//
+/----------------------------------------------------------------------*/
+
+long ClauseSetApplyFun(ClauseSet_p set, ClauseFunType fun)
+{
+   bool res = 0;
+   Clause_p handle;
+
+   assert(set);
+
+   for(handle = set->anchor->succ; handle!=set->anchor;
+       handle=handle->succ)
+   {
+      res += fun(handle);
+   }
+   return res;
+}
+
 
 /*-----------------------------------------------------------------------
 //
@@ -1730,12 +1747,13 @@ bool ClauseSetVerifyDemod(ClauseSet_p demods, ClausePos_p pos)
 
 bool PDTreeVerifyIndex(PDTree_p tree, ClauseSet_p demods)
 {
-   PStack_p stack = PStackAlloc(), trav;
+   PStack_p stack = PStackAlloc();
+   OrdSetIter_p trav;
    PDTNode_p handle;
    long             i;
    IntMapIter_p     iter;
    ClausePos_p      pos;
-   PTree_p          entry;
+   OrdSet_p          entry;
    bool             res = true;
 
    PStackPushP(stack, tree->tree);
@@ -1773,8 +1791,8 @@ bool PDTreeVerifyIndex(PDTree_p tree, ClauseSet_p demods)
       }
       else
       {
-         trav = PTreeTraverseInit(handle->entries);
-         while((entry = PTreeTraverseNext(trav)))
+         trav = OrdSetTraverseInit(handle->entries);
+         while((entry = OrdSetTraverseNext(trav)))
          {
             pos = entry->key;
             if(!ClauseSetFind(demods, pos->clause))
@@ -1787,7 +1805,7 @@ bool PDTreeVerifyIndex(PDTree_p tree, ClauseSet_p demods)
                   printf("\n"); */
             }
          }
-         PTreeTraverseExit(trav);
+         OrdSetTraverseExit(trav);
       }
    }
    PStackFree(stack);
@@ -2060,7 +2078,7 @@ FunCode ClauseSetFindFreqSymbol(ClauseSet_p set, Sig_p sig, int arity,
 long ClauseSetMaxVarNumber(ClauseSet_p set)
 {
    long res=0, tmp;
-   PTree_p tree;
+   OrdSet_p tree;
    Clause_p handle;
 
    for(handle = set->anchor->succ; handle!= set->anchor; handle =
@@ -2068,7 +2086,7 @@ long ClauseSetMaxVarNumber(ClauseSet_p set)
    {
       tree = NULL;
       tmp = ClauseCollectVariables(handle, &tree);
-      PTreeFree(tree);
+      OrdSetFree(tree);
       res = MAX(res, tmp);
    }
    return res;
@@ -2341,12 +2359,12 @@ void ClauseSetDerivationStackStatistics(ClauseSet_p set)
    }
    for(i=0; i<PDArraySize(dist); i++)
    {
-      printf(COMCHAR" %5ld: %6ld\n", i, PDArrayElementInt(dist,i));
+      CommentPrint(stdout, " %5ld: %6ld\n", i, PDArrayElementInt(dist,i));
       sum += PDArrayElementInt(dist,i)*i;
    }
-   printf(COMCHAR" Average over %ld clauses: %f\n",
-          ClauseSetCardinality(set),
-          sum/ClauseSetCardinality(set));
+   CommentPrint(stdout, " Average over %ld clauses: %f\n",
+                ClauseSetCardinality(set),
+                sum/ClauseSetCardinality(set));
    PDArrayFree(dist);
 }
 
@@ -2457,7 +2475,7 @@ int ClauseConjectureOrder(ClauseSet_p set)
    {
       for(Eqn_p lit = handle->literals; lit; lit = lit->next)
       {
-         Sig_p sig = lit->bank->sig;
+         Sig_p sig = EqnGetBank(lit)->sig;
          ord = MAX(ord, MAX(TermComputeOrder(sig, lit->lterm),
                             TermComputeOrder(sig, lit->rterm)));
       }

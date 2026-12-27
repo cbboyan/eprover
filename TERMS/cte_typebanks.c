@@ -30,6 +30,10 @@ Created: ?
 /*---------------------------------------------------------------------*/
 /*                        Global Variables                             */
 /*---------------------------------------------------------------------*/
+
+/* Error message for types applied in THF syntax (list @ nat). */
+#define APPLIED_TYPE_ERROR "Application in types (TH1 type constructors " \
+   "or dependent types) is not supported"
 #define REALLOC_STEP       16
 
 
@@ -199,6 +203,12 @@ Type_p parse_single_type(Scanner_p in, TypeBank_p bank)
    Type_p*        typeArgs = NULL;
    int            arity = 0;
 
+   if(TestInpTok(in, UnivQuantor) && TestTok(LookToken(in, 1), GreaterSign))
+   {
+      AktTokenError(in, "Polymorphic types (!>, TF1/TH1 polymorphism) "
+                    "are not supported", false);
+   }
+
    id = DStrAlloc();
 
    id_type = TermParseOperator(in, id);
@@ -266,8 +276,16 @@ Type_p parse_single_type(Scanner_p in, TypeBank_p bank)
          DStr_p msg = DStrAlloc();
          DStrAppendStr(msg, "Type constructor ");
          DStrAppendStr(msg, (char*)TypeBankFindTCName(bank, tc_code));
-         DStrAppendStr(msg, "has not been declared as simple sort.");
-         AktTokenError(in, DStrView(msg), true);
+         if(TestInpTok(in, Application))
+         {
+            DStrReset(msg);
+            DStrAppendStr(msg, APPLIED_TYPE_ERROR);
+         }
+         else
+         {
+            DStrAppendStr(msg, " has not been declared as simple sort.");
+         }
+         AktTokenError(in, DStrView(msg), false);
       }
       type = AllocSimpleSort(tc_code);
    }
@@ -421,7 +439,7 @@ Type_p TypeBankInsertTypeShared(TypeBank_p bank, Type_p t)
          res->type_uid = ++bank->types_count;
          if (Verbose > 1)
          {
-            fprintf(stderr, COMCHAR" Type ");
+            CommentPrint(stderr, " Type ");
             TypePrintTSTP(stderr, bank, t);
             fprintf(stderr, " is inserted.\n");
          }
@@ -471,8 +489,8 @@ TypeConsCode TypeBankDefineTypeConstructor(TypeBank_p bank, const char* name,
 
          if (Verbose > 1)
          {
-            fprintf(stderr, COMCHAR" previous arity was %ld, now it is %d.\n",
-                    GetArity(node), arity);
+            CommentPrint(stderr, " previous arity was %ld, now it is %d.\n",
+                         GetArity(node), arity);
          }
 
          Error(DStrView(err_msg), SYNTAX_ERROR);
@@ -701,6 +719,10 @@ Type_p TypeBankParseType(Scanner_p in, TypeBank_p bank)
                AktTokenError(in,"Mixing of first order and higher "
                                 "order syntax is forbidden", true);
             }
+            if(TestInpTok(in, Application))
+            {
+               AktTokenError(in, APPLIED_TYPE_ERROR, false);
+            }
             AcceptInpTok(in, GreaterSign);
             if(TestInpTok(in, OpenBracket))
             {
@@ -840,15 +862,15 @@ void TypePrintTSTP(FILE* out, TypeBank_p bank, Type_p type)
 //
 /----------------------------------------------------------------------*/
 
-void TypeBankPrintSelectedSortDefs(FILE* out, TypeBank_p bank, PTree_p selector)
+void TypeBankPrintSelectedSortDefs(FILE* out, TypeBank_p bank, OrdSet_p selector)
 {
-   PStack_p iter = PTreeTraverseInit(selector);
-   PTree_p handle;
+   OrdSetIter_p iter = OrdSetTraverseInit(selector);
+   OrdSet_p handle;
    Type_p type;
    long count = 0;
    const char* tag = problemType == PROBLEM_HO ? "thf" : "tff";
 
-   while((handle = PTreeTraverseNext(iter)))
+   while((handle = OrdSetTraverseNext(iter)))
    {
       type = handle->key;
       if(type->arity == 0 && TypeBankTypeIsUserDefined(bank, type))
@@ -859,7 +881,7 @@ void TypeBankPrintSelectedSortDefs(FILE* out, TypeBank_p bank, PTree_p selector)
          fprintf(out, ": $tType).\n");
       }
    }
-   PStackFree(iter);
+   OrdSetTraverseExit(iter);
 }
 
 

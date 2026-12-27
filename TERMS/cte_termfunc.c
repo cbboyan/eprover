@@ -146,7 +146,7 @@ static Term_p parse_cons_list(Scanner_p in, Sig_p sig, VarBank_p vars)
 //
 /----------------------------------------------------------------------*/
 
-static Term_p term_check_consistency_rek(Term_p term, PTree_p *branch,
+static Term_p term_check_consistency_rek(Term_p term, OrdSet_p *branch,
                                          DerefType deref)
 {
    int      i;
@@ -156,7 +156,7 @@ static Term_p term_check_consistency_rek(Term_p term, PTree_p *branch,
    term = TermDeref(term, &deref);
    putc('.', stdout);
 
-   if(!PTreeStore(branch, term))
+   if(!OrdSetStore(branch, term))
    {
       return term;
    }
@@ -168,7 +168,7 @@ static Term_p term_check_consistency_rek(Term_p term, PTree_p *branch,
          break;
       }
    }
-   PTreeDeleteEntry(branch, term);
+   OrdSetDeleteEntry(branch, term);
    return res;
 }
 
@@ -195,25 +195,30 @@ Term_p discard_last(Term_p term)
 //
 // Function: create_var_renaming_de_bruin()
 //
-// Traverse a term and create alpha-normalizing variable renaming.
+// Traverse a term and create alpha-normalizing variable renaming: the
+// n-th distinct variable of a type (in left-to-right order) is mapped
+// to the n-th variable of that type in vars. The renaming is keyed by
+// the variable cells, so variables of different banks with the same
+// f_code are kept apart.
 //
 // Global Variables: -
 //
-// Side Effects    : Memory operations
+// Side Effects    : Memory operations, may create variables in vars
 //
 /----------------------------------------------------------------------*/
 
-NumTree_p create_var_renaming_de_bruin(VarBank_p vars, Term_p term)
+static PObjMap_p create_var_renaming_de_bruin(VarBank_p vars, Term_p term)
 {
    int i;
-   NumTree_p node;
-   NumTree_p root;
+   PObjMap_p root = NULL;
    PStack_p open;
-   long fresh_var_code;
+   PDArray_p counts; /* type_uid -> number of variables renamed so far */
+   void** ref;
+   bool added;
+   long n;
 
    open = PStackAlloc();
-   fresh_var_code = -2;
-   root = NULL;
+   counts = PDArrayAlloc(4, 4);
 
    PStackPushP(open, term);
    while(!PStackEmpty(open))
@@ -221,14 +226,12 @@ NumTree_p create_var_renaming_de_bruin(VarBank_p vars, Term_p term)
       term = PStackPopP(open);
       if(TermIsFreeVar(term))
       {
-         if (!NumTreeFind(&root, term->f_code)) {
-            node = NumTreeCellAllocEmpty();
-            node->key = term->f_code;
-            node->val1.p_val = VarBankVarAssertAlloc(vars, fresh_var_code, term->type);
-            //node->val1.p_val = VarBankVarAssertAlloc(vars, fresh_var_code, STIndividuals);
-            fresh_var_code -= 2;
-
-            NumTreeInsert(&root, node);
+         ref = PObjMapGetRef(&root, term, PCmpFun, &added);
+         if(added)
+         {
+            n = PDArrayElementInt(counts, term->type->type_uid);
+            *ref = VarBankGetNumberedVar(vars, term->type, n);
+            PDArrayAssignInt(counts, term->type->type_uid, n+1);
          }
       }
       else
@@ -239,6 +242,7 @@ NumTree_p create_var_renaming_de_bruin(VarBank_p vars, Term_p term)
          }
       }
    }
+   PDArrayFree(counts);
    PStackFree(open);
 
    return root;
@@ -392,6 +396,21 @@ void do_ho_print(FILE* out, TFormula_p term, Sig_p sig, DerefType deref, int dep
       fprintf(out, ")");
       return;
    }
+   if(term->f_code == sig->distinct_code)
+   {
+      /* Always printed in FO syntax */
+      fprintf(out, "$distinct(");
+      for(int i=0; i < term->arity; i++)
+      {
+         if(i)
+         {
+            fprintf(out, ", ");
+         }
+         do_ho_print(out, term->args[i], sig, deref, depth);
+      }
+      fprintf(out, ")");
+      return;
+   }
 
    if(TermIsDBVar(term))
    {
@@ -476,7 +495,7 @@ void do_fool_print(FILE* out, Sig_p sig, TFormula_p form, int depth)
       fprintf(out, "Z%d", depth - (int)form->f_code - 1);
    }
    else if((form->f_code == sig->eqn_code || form->f_code == sig->neqn_code)
-           && TypeIsBool(form->type))
+           && TypeIsBool(form->type) && form->arity == 2)
    {
       if(form->args[1]->f_code == SIG_TRUE_CODE)
       {
@@ -562,12 +581,20 @@ void do_fool_print(FILE* out, Sig_p sig, TFormula_p form, int depth)
       do_fool_print(out, sig, form->args[1], depth);
       fputs(")", out);
    }
-   else if(form->f_code == sig->not_code)
+   else if(form->f_code == sig->not_code && form->arity == 1)
    {
-      assert(form->f_code == sig->not_code);
       fputs("~(", out);
       do_fool_print(out, sig, form->args[0], depth);
       fputs(")", out);
+   }
+   else if(!TermIsFreeVar(form) && form->arity == 0 &&
+           SigIsLogicalSymbol(sig, form->f_code) &&
+           form->f_code != SIG_TRUE_CODE && form->f_code != SIG_FALSE_CODE)
+   {
+      /* A connective without arguments, e.g. from a bare "(~)" (only
+         meaningful in higher-order logic). Printed directly, as the
+         general term printer would hand it back to this function. */
+      fputs(SigFindName(sig, form->f_code), out);
    }
    else
    {
@@ -1096,12 +1123,6 @@ void TermPrettyPrintSimple(FILE* out, Term_p term, Sig_p sig, int level)
 
 FuncSymbType TermParseOperator(Scanner_p in, DStr_p id)
 {
-   if(TestInpId(in, "$distinct"))
-   {
-      AktTokenError(in,
-                    "$distinct is only allowed as the sole predicate symbol of an atomic formula",
-                    false);
-   }
    FuncSymbType res = FuncSymbParse(in, id);
 
 #ifndef STRICT_TPTP
@@ -1184,7 +1205,6 @@ Term_p TermParse(Scanner_p in, Sig_p sig, VarBank_p vars)
    DStr_p        id;
    FuncSymbType id_type;
    DStr_p        source_name;
-   Type_p        type;
    long          line, column;
    StreamType    type_stream;
 
@@ -1202,18 +1222,9 @@ Term_p TermParse(Scanner_p in, Sig_p sig, VarBank_p vars)
 
       if((id_type = TermParseOperator(in, id))==FSIdentVar)
       {
-         /* A variable may be annotated with a type */
-         if(TestInpTok(in, Colon))
-         {
-            AcceptInpTok(in, Colon);
-            type = TypeBankParseType(in, vars->sort_table);
-            handle = VarBankExtNameAssertAllocSort(vars,
-                                                   DStrView(id), type);
-         }
-         else
-         {
-            handle = VarBankExtNameAssertAlloc(vars, DStrView(id));
-         }
+         /* Variables are typed in their binders (or get the default
+            type), never inside terms (as in TPTP) */
+         handle = VarBankExtNameAssertAlloc(vars, DStrView(id));
       }
       else
       {
@@ -1371,8 +1382,6 @@ Term_p TermCopy(Term_p source, VarBank_p vars, DBVarBank_p dbvars, DerefType der
                                     CONVERT_DEREF(i, limit, deref));
       }
    }
-
-   TermSetBank(handle, TermGetBank(source));
    return handle;
 }
 
@@ -1475,14 +1484,21 @@ bool TermStructEqualNoDeref(Term_p t1, Term_p t2)
       // in HO case, it is posible for term
       // to have same head but different arities.
       // in that case the type must be different.
-      assert(problemType == PROBLEM_HO);
-      assert(TermIsPhonyApp(t1) || TermIsDBVar(t1) ||  TermIsLambda(t1) || t1->arity != t2->arity);
+      // $ite and $let are polymorphic also in FO.
+      assert(problemType == PROBLEM_HO || TermIsPolyFOOL(t1));
+      assert(TermIsPolyFOOL(t1) || TermIsPhonyApp(t1) || TermIsDBVar(t1) ||  TermIsLambda(t1) || t1->arity != t2->arity);
+      return false;
+   }
+   if(t1->arity != t2->arity)
+   {
+      /* $let has a variable arity */
+      assert(problemType == PROBLEM_HO || TermIsPolyFOOL(t1));
       return false;
    }
 
    //old asserts
-   assert(problemType == PROBLEM_HO || t1->type == t2->type);
-   assert(problemType == PROBLEM_HO || t1->arity == t2->arity);
+   assert(problemType == PROBLEM_HO || TermIsPolyFOOL(t1) ||
+          t1->type == t2->type);
 
    for(int i=0; i<t1->arity; i++)
    {
@@ -1516,7 +1532,9 @@ bool TermStructEqualDeref(Term_p t1, Term_p t2, DerefType deref_1, DerefType der
    int limit_1 = DEREF_LIMIT(t1, deref_1);
    int limit_2 = DEREF_LIMIT(t2, deref_2);
 
-   TB_p bank = TermGetBank(t1) ? TermGetBank(t1) : TermGetBank(t2);
+   /* Only needed for lambda handling */
+   TB_p bank = problemType == PROBLEM_HO ?
+      (TermFindBank(t1) ? TermFindBank(t1) : TermFindBank(t2)) : NULL;
 
    if(problemType == PROBLEM_HO)
    {
@@ -1529,7 +1547,7 @@ bool TermStructEqualDeref(Term_p t1, Term_p t2, DerefType deref_1, DerefType der
          t1 =
             deref_1 == DEREF_ONCE ?
                (TermIsFreeVar(t1) ? t1->binding : TBInsertInstantiatedDeref(bank, t1, deref_1)) : t1;
-         t1 = BetaNormalizeDB(bank, t1);
+         t1 = BetaNormalizeDB(t1);
          limit_1 = INT_MAX;
          deref_1 = DEREF_NEVER;
       }
@@ -1550,7 +1568,7 @@ bool TermStructEqualDeref(Term_p t1, Term_p t2, DerefType deref_1, DerefType der
          t2 =
             deref_2 == DEREF_ONCE ?
                (TermIsFreeVar(t2) ? t2->binding : TBInsertInstantiatedDeref(bank, t2, deref_2)) : t2;
-         t2 = BetaNormalizeDB(bank, t2);
+         t2 = BetaNormalizeDB(t2);
          limit_2 = INT_MAX;
          deref_2 = DEREF_NEVER;
       }
@@ -1591,14 +1609,21 @@ bool TermStructEqualDeref(Term_p t1, Term_p t2, DerefType deref_1, DerefType der
       // in HO case, it is posible for term
       // to have same head but different arities.
       // in that case the type must be different.
-      assert(problemType == PROBLEM_HO);
-      assert(TermIsPhonyApp(t1) || TermIsLambda(t1) || t1->arity != t2->arity);
+      // $ite and $let are polymorphic also in FO.
+      assert(problemType == PROBLEM_HO || TermIsPolyFOOL(t1));
+      assert(TermIsPolyFOOL(t1) || TermIsPhonyApp(t1) || TermIsLambda(t1) || t1->arity != t2->arity);
+      return false;
+   }
+   if(t1->arity != t2->arity)
+   {
+      /* $let has a variable arity */
+      assert(problemType == PROBLEM_HO || TermIsPolyFOOL(t1));
       return false;
    }
 
    //old asserts
-   assert(problemType == PROBLEM_HO || t1->type == t2->type);
-   assert(problemType == PROBLEM_HO || t1->arity == t2->arity);
+   assert(problemType == PROBLEM_HO || TermIsPolyFOOL(t1) ||
+          t1->type == t2->type);
    for(int i=TermIsLambda(t1) ? 1 : 0; i<t1->arity; i++)
    {
       if(!TermStructEqualDeref(t1->args[i], t2->args[i],
@@ -1889,7 +1914,7 @@ long TermWeightCompute(Term_p term, long vweight, long fweight)
    long res = 0;
 
    if(TermIsFreeVar(term) ||
-     (TermIsAppliedFreeVar(term) && NormalizePatternAppVar(TermGetBank(term), term)))
+     (TermIsAppliedFreeVar(term) && NormalizePatternAppVar(term)))
    {
       // if variable is of the form X xn where xn are bound variables -->
       // then it is counted as a simple variable
@@ -2378,7 +2403,7 @@ FunCode VarBankCheckBindings(FILE* out, VarBank_p bank, Sig_p sig)
    long      res = 0;
    int       i;
 
-   fprintf(out, COMCHAR"  VarBankCheckBindings() started...\n");
+   CommentPrint(out, "  VarBankCheckBindings() started...\n");
    for(i=1; i<PDArraySize(bank->variables); i++)
    {
       term = PDArrayElementP(bank->variables, i);
@@ -2390,7 +2415,7 @@ FunCode VarBankCheckBindings(FILE* out, VarBank_p bank, Sig_p sig)
             res++;
             if(sig)
             {
-               fprintf(out, COMCHAR" %ld: ", term->f_code);
+               CommentPrint(out, " %ld: ", term->f_code);
                TermPrint(out, term, sig, DEREF_NEVER);
                fprintf(out, " <--- ");
                TermPrint(out, term, sig, DEREF_ONCE);
@@ -2398,14 +2423,14 @@ FunCode VarBankCheckBindings(FILE* out, VarBank_p bank, Sig_p sig)
             }
             else
             {
-               fprintf(out, COMCHAR" Var%ld <---- %p\n",
-                       term->f_code,
-                       (void*)term->binding);
+               CommentPrint(out, " Var%ld <---- %p\n",
+                            term->f_code,
+                            (void*)term->binding);
             }
          }
       }
    }
-   fprintf(out, COMCHAR"  ...VarBankCheckBindings() completed\n");
+   CommentPrint(out, "  ...VarBankCheckBindings() completed\n");
    return res;
 }
 
@@ -2678,7 +2703,7 @@ void TermComputeFunctionRanks(Term_p term, long *rank_array, long *count)
 //
 /----------------------------------------------------------------------*/
 
-long TermCollectPropVariables(Term_p term, PTree_p *tree,
+long TermCollectPropVariables(Term_p term, OrdSet_p *tree,
                               TermProperties prop)
 {
    long res = 0;
@@ -2693,7 +2718,7 @@ long TermCollectPropVariables(Term_p term, PTree_p *tree,
       if(TermIsFreeVar(term) &&
          TermCellQueryProp(term,prop))
       {
-         if(PTreeStore(tree, term))
+         if(OrdSetStore(tree, term))
          {
             res++;
          }
@@ -2724,7 +2749,7 @@ long TermCollectPropVariables(Term_p term, PTree_p *tree,
 //
 /----------------------------------------------------------------------*/
 
-long TermCollectVariables(Term_p term, PTree_p *tree)
+long TermCollectVariables(Term_p term, OrdSet_p *tree)
 {
    long res = 0;
    PStack_p stack = PStackAlloc();
@@ -2737,7 +2762,7 @@ long TermCollectVariables(Term_p term, PTree_p *tree)
       term = PStackPopP(stack);
       if(TermIsFreeVar(term))
       {
-         if(PTreeStore(tree, term))
+         if(OrdSetStore(tree, term))
          {
             res++;
          }
@@ -2808,10 +2833,10 @@ long TermCollectFCodes(Term_p term, NumTree_p *tree)
 //
 // Function: TermCollectGroundTerms()
 //
-//   Add no-constant ground subterms of term to result. If top_only is
-//   set, only add maximal (in the subterm relation sense) terms,
-//   otherwise add all non-constant ground terms. Returns number of
-//   terms newly added.
+//   Add non-constant (non-boolean) ground subterms of term to
+//   result. If all_subterm is false, only add maximal (in the subterm
+//   relation sense) terms, otherwise add all non-constant ground
+//   terms. Returns number of terms newly added.
 //
 // Global Variables: -
 //
@@ -2819,15 +2844,13 @@ long TermCollectFCodes(Term_p term, NumTree_p *tree)
 //
 /----------------------------------------------------------------------*/
 
-long TermCollectGroundTerms(Term_p term, PTree_p *result, bool all_subterms)
+long TermCollectGroundTerms(Term_p term, OrdSet_p *result, bool all_subterms)
 {
    PStack_p stack = PStackAlloc();
    long count = 0;
    int i;
 
-
    PStackPushP(stack, term);
-
    while(!PStackEmpty(stack))
    {
       term = PStackPopP(stack);
@@ -2835,7 +2858,11 @@ long TermCollectGroundTerms(Term_p term, PTree_p *result, bool all_subterms)
       {
          if(TermIsGround(term))
          {
-            if(!TermIsConst(term) && PTreeStore(result, term))
+            // printf("Term %p bool %d PredPos %d\n", term,
+            // TypeIsBool(term), TermCellQueryProp(term, TPPredPos));
+            if(!TermIsConst(term) &&
+               !TermCellQueryProp(term, TPPredPos) &&
+               OrdSetStore(result, term))
             {
                count++;
             }
@@ -2905,33 +2932,30 @@ long TermAddFunOcc(Term_p term, PDArray_p f_occur, PStack_p res_stack)
 //
 // Function: TermArrayNoDuplicates()
 //
-//   Checks if there are no duplicates in the
+//   Return true if the size terms in args are pairwise different
+//   (as pointers, i.e. as shared terms). Quadratic, which is fine
+//   for the short argument lists of applied variables it is used
+//   for.
 //
 // Global Variables: -
 //
-// Side Effects    : Changes stack
+// Side Effects    : -
 //
 /----------------------------------------------------------------------*/
 
 bool TermArrayNoDuplicates(Term_p* args, long size)
 {
-   if (size <= 1)
+   for(long i=1; i<size; i++)
    {
-      return true;
-   }
-   else
-   {
-      Term_p copy[size];
-      memcpy(copy, args, sizeof(Term_p)*size);
-      qsort(copy, size, sizeof(Term_p), PCmpFun);
-      bool unique = true;
-      for(long i=1; i<size && unique; i++)
+      for(long j=0; j<i; j++)
       {
-         unique = args[i] != args[i-1];
+         if(args[i] == args[j])
+         {
+            return false;
+         }
       }
-      return unique;
    }
-
+   return true;
 }
 
 
@@ -2980,7 +3004,7 @@ long TermLinearize(PStack_p stack, Term_p term)
 Term_p TermCheckConsistency(Term_p term, DerefType deref)
 {
    Term_p   res;
-   PTree_p  branch = NULL;
+   OrdSet_p  branch = NULL;
 
    printf("TermCheckConsistency...\n");
    res = term_check_consistency_rek(term, &branch, deref);
@@ -3008,7 +3032,7 @@ void TermAssertSameSort(Sig_p sig, Term_p t1, Term_p t2)
 #ifndef DISABLE_TYPE_CHECKING
    if(t1->type != t2->type)
    {
-      fprintf(stderr, COMCHAR" Error: terms ");
+      CommentPrint(stderr, " Error: terms ");
       TermPrintDbg(stderr, t1, sig, DEREF_NEVER);
       fprintf(stderr, ": ");
       TypePrintTSTP(stderr, sig->type_bank, t1->type);
@@ -3185,17 +3209,15 @@ void TermFOOLPrint(FILE* out, Sig_p sig, TFormula_p form)
 //
 /*----------------------------------------------------------------------*/
 
-Term_p TermCopyRenameVars(NumTree_p* renaming, Term_p term)
+Term_p TermCopyRenameVars(PObjMap_p* renaming, Term_p term)
 {
     int i;
     Term_p copy;
-    NumTree_p entry;
 
     if (TermIsFreeVar(term))
     {
-        entry = NumTreeFind(renaming, term->f_code);
-        assert(entry);
-        copy = (Term_p)(entry->val1.p_val);
+        copy = PObjMapFind(renaming, term, PCmpFun);
+        assert(copy);
     }
     else if (TermIsDBVar(term))
     {
@@ -3205,7 +3227,6 @@ Term_p TermCopyRenameVars(NumTree_p* renaming, Term_p term)
     {
         copy = TermTopCopy(term);
         copy->type = term->type;
-        TermSetBank(copy, TermGetBank(term));
         for (i=0; i<term->arity; i++)
         {
             copy->args[i] = TermCopyRenameVars(renaming, term->args[i]);
@@ -3231,11 +3252,11 @@ Term_p TermCopyRenameVars(NumTree_p* renaming, Term_p term)
 Term_p TermCopyNormalizeVarsAlpha(VarBank_p vars, Term_p term)
 {
     Term_p copy;
-    NumTree_p renaming;
+    PObjMap_p renaming;
 
     renaming = create_var_renaming_de_bruin(vars, term);
     copy = TermCopyRenameVars(&renaming, term);
-    NumTreeFree(renaming);
+    PObjMapFree(renaming);
 
     return copy;
 }
@@ -3244,7 +3265,8 @@ Term_p TermCopyNormalizeVarsAlpha(VarBank_p vars, Term_p term)
 //
 // Function: TermCopyUnifyVars()
 //
-//   Create a term copy with all the variables unified (to X0).
+//   Create a term copy with all the variables of a type unified (to
+//   the first variable of that type in vars).
 //
 // Global Variables: -
 //
@@ -3258,7 +3280,7 @@ Term_p TermCopyUnifyVars(VarBank_p vars, Term_p term)
 
     if (TermIsFreeVar(term))
     {
-        return VarBankVarAssertAlloc(vars, -2, vars->sort_table->i_type);
+        return VarBankGetNumberedVar(vars, term->type, 0);
     }
     else if (TermIsDBVar(term))
     {
@@ -3266,7 +3288,6 @@ Term_p TermCopyUnifyVars(VarBank_p vars, Term_p term)
     }
 
     Term_p new = TermTopCopy(term);
-    TermSetBank(new, TermGetBank(term));
     for (i=0; i<term->arity; i++)
     {
         new->args[i] = TermCopyUnifyVars(vars, term->args[i]);
@@ -3485,10 +3506,10 @@ void visitor(void* sig, void* tp)
 
 void TermPrintDbgVarBinds(Sig_p sig, Term_p t)
 {
-   PTree_p vars = NULL;
+   OrdSet_p vars = NULL;
    TermCollectVariables(t, &vars);
-   PTreeVisitInOrder(vars, visitor, sig);
-   PTreeFree(vars);
+   OrdSetVisit(vars, visitor, sig);
+   OrdSetFree(vars);
 }
 
 /*-----------------------------------------------------------------------

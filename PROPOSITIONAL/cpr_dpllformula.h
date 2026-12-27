@@ -38,8 +38,8 @@ typedef struct atom_cell
 {
    long pos_occur;
    long neg_occur;
-   PTree_p pos_active;
-   PTree_p neg_active;
+   OrdSet_p pos_active;
+   OrdSet_p neg_active;
 }AtomCell, *Atom_p;
 
 typedef struct dpllrep_cell
@@ -51,7 +51,7 @@ typedef struct dpllrep_cell
 }DPLLFormulaCell, *DPLLFormula_p;
 
 
-#define DEFAULT_ATOM_NUMBER 500;
+#define DEFAULT_ATOM_NUMBER 500
 #define ATOM_GROWTH_FACTOR  1.5
 
 

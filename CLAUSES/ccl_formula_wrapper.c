@@ -22,6 +22,7 @@ Changes
 -----------------------------------------------------------------------*/
 
 #include "ccl_formula_wrapper.h"
+#include "ccl_derivation.h"
 #include <clb_simple_stuff.h>
 
 
@@ -71,7 +72,7 @@ TFormula_p handle_ho_def(Scanner_p in, TB_p bank)
    Term_p lside_term = TBTermParse(in, bank);
    if(TypeIsBool(lside_term->type))
    {
-      TFormula_p lside = EqnTermsTBTermEncode(bank, lside_term,
+      TFormula_p lside = EqnTermsTBTermEncode(lside_term,
                                               bank->true_term, true, PENormal);
       if(!TestInpTok(in, EqualSign))
       {
@@ -98,7 +99,7 @@ TFormula_p handle_ho_def(Scanner_p in, TB_p bank)
       }
       AcceptInpTok(in, EqualSign|NegEqualSign);
       Term_p rside = TBTermParse(in, bank);
-      TFormula_p res = EqnTermsTBTermEncode(bank, lside_term, rside,
+      TFormula_p res = EqnTermsTBTermEncode(lside_term, rside,
                                             positive, PENormal);
       if(in_parens)
       {
@@ -229,7 +230,8 @@ WFormula_p WFormulaFlatCopy(WFormula_p form)
 //
 // Function: WFormulaGCMarkCells()
 //
-//   If formula is a term formula, mark the terms. Otherwise a noop.
+//   If formula is a term formula, mark the terms (including the
+//   terms recorded in its derivation). Otherwise a noop.
 //
 // Global Variables: -
 //
@@ -239,7 +241,11 @@ WFormula_p WFormulaFlatCopy(WFormula_p form)
 
 void WFormulaGCMarkCells(WFormula_p form)
 {
-      TFormulaGCMarkCells(form->terms, form->tformula);
+   TFormulaGCMarkCells(form->tformula);
+   if(form->derivation)
+   {
+      DerivStackGCMarkTerms(form->terms, form->derivation);
+   }
 }
 
 /*-----------------------------------------------------------------------
@@ -262,30 +268,25 @@ void WFormulaMarkPolarity(WFormula_p form)
 
 /*-----------------------------------------------------------------------
 //
-// Function: WFormulaGetId()
+// Function: WFormulaGetNumId()
 //
-//   Return an identifier for the formula. The pointer to the
-//   identifier is good until the next call to this function or until
-//   the formula is being  destroyed, whichever comes first.
+//   Return the identifier for the formula derived from its ident
+//   (c_0_<n> or i_0_<n>), ignoring any input name. The pointer to the
+//   identifier is good until the next call to this function (or to
+//   WFormulaGetId()).
 //
 // Global Variables: -
 //
-// Side Effects    : FormulasKeepInputNames
+// Side Effects    : -
 //
 /----------------------------------------------------------------------*/
 
-char* WFormulaGetId(WFormula_p form)
+char* WFormulaGetNumId(WFormula_p form)
 {
    static char ident[32]; //big enough for 64 bit integers and then some
    char prefix;
    long id;
 
-   if(FormulasKeepInputNames
-      &&form->info
-      &&form->info->name)
-   {
-      return form->info->name;
-   }
    if(form->ident < 0)
    {
       id = form->ident - LONG_MIN;
@@ -298,6 +299,34 @@ char* WFormulaGetId(WFormula_p form)
    }
    snprintf(ident, 31, "%c_0_%ld", prefix, id);
    return ident;
+}
+
+
+/*-----------------------------------------------------------------------
+//
+// Function: WFormulaGetId()
+//
+//   Return an identifier for the formula: its input name if it has one
+//   and FormulasKeepInputNames is set, otherwise WFormulaGetNumId().
+//   The pointer to the identifier is good until the next call to this
+//   function or until the formula is being destroyed, whichever comes
+//   first.
+//
+// Global Variables: FormulasKeepInputNames
+//
+// Side Effects    : -
+//
+/----------------------------------------------------------------------*/
+
+char* WFormulaGetId(WFormula_p form)
+{
+   if(FormulasKeepInputNames
+      &&form->info
+      &&form->info->name)
+   {
+      return form->info->name;
+   }
+   return WFormulaGetNumId(form);
 }
 
 
@@ -368,7 +397,7 @@ WFormula_p WFormulaTPTPParse(Scanner_p in, TB_p terms)
 
 /*-----------------------------------------------------------------------
 //
-// Function: FormulaTPTPPrint()
+// Function: WFormulaTPTPPrint()
 //
 //   Print a formula in TPTP format.
 //
@@ -386,20 +415,20 @@ void WFormulaTPTPPrint(FILE* out, WFormula_p form, bool fullterms)
    {
    case CPTypeAxiom:
          typename = "axiom";
-    break;
+         break;
    case CPTypeHypothesis:
-    typename = "hypothesis";
-    break;
+         typename = "hypothesis";
+         break;
    case CPTypeConjecture:
    case CPTypeNegConjecture:
-    typename = "conjecture";
-    break;
+         typename = "conjecture";
+         break;
    case CPTypeQuestion:
          typename = "question";
          break;
    default:
-    typename = "unknown";
-    break;
+         typename = "unknown";
+         break;
    }
    fprintf(out, "input_formula(%s,%s,", WFormulaGetId(form), typename);
 
@@ -423,6 +452,7 @@ void WFormulaTPTPPrint(FILE* out, WFormula_p form, bool fullterms)
 WFormula_p WFormulaTSTPParse(Scanner_p in, TB_p terms)
 {
    TFormula_p        tform;
+   TFormula_p        nonbool;
    FormulaProperties type = CPTypeAxiom;
    FormulaProperties initial = CPInputFormula;
    WFormula_p        handle;
@@ -443,6 +473,13 @@ WFormula_p WFormulaTSTPParse(Scanner_p in, TB_p terms)
 
    if(TestInpId(in, "thf"))
    {
+#ifndef ENABLE_LFHO
+      /* Checked here, so that every thf statement is rejected, not
+         only one at the start of the input */
+      Error("To support HOL reasoning, recompile E"
+            " using \'./configure --enable-ho && make rebuild\' \n",
+            SYNTAX_ERROR);
+#endif
       SetProblemType(PROBLEM_HO);
    }
    else if(TestInpId(in, "fof|tff|tcf"))
@@ -469,6 +506,11 @@ WFormula_p WFormulaTSTPParse(Scanner_p in, TB_p terms)
       not a proper clause. However, the simplest thing to do is
       to parse "$true" and modify the signature.
       */
+   if(TestInpId(in, "type") && TestTok(LookToken(in, 1), Hyphen))
+   {
+      AktTokenError(in, "Datatype declarations (roles type-datatype "
+                    "and similar) are not supported", false);
+   }
    if(TestInpId(in, "type"))
    {
       NextToken(in);
@@ -499,16 +541,7 @@ WFormula_p WFormulaTSTPParse(Scanner_p in, TB_p terms)
       line        = AktToken(in)->line;
       column      = AktToken(in)->column;
 
-      if(TestInpId(in, "$distinct"))
-      {
-         tform = TSTPDistinctParse(in, terms);
-         // fprintf(stderr, COMCHAR" $distinct parsed!: ");
-         // TFormulaTPTPPrint(stderr, terms, tform, true, false);
-         // fprintf(stderr, " : ");
-         // TermPrintDbg(stderr, tform, terms->sig, DEREF_NEVER);
-         // fprintf(stderr, ";\n");
-      }
-      else if(is_tcf)
+      if(is_tcf)
       {
          // printf(COMCHAR" Tcf Start!\n");
          tform = TcfTSTPParse(in, terms);
@@ -529,6 +562,22 @@ WFormula_p WFormulaTSTPParse(Scanner_p in, TB_p terms)
       if(TFormulaHasFreeVars(terms, tform))
       {
          Error("%s Formula has free variables (check parentheses "
+               "and quantifier precedence)",
+               SYNTAX_ERROR,
+               PosRep(inptype, source_name, line, column));
+      }
+      nonbool = TFormulaHasNonBoolSubForm(terms->sig, tform);
+      if(nonbool)
+      {
+         /* Do not try to print the offending subformula itself - the
+            formula printers assume a well-typed formula skeleton. */
+         if(nonbool->type)
+         {
+            CommentPrint(stderr, " Subformula has type ");
+            TypePrintTSTP(stderr, terms->sig->type_bank, nonbool->type);
+            fprintf(stderr, ", but a formula must have type $o\n");
+         }
+         Error("%s Formula is not Boolean (check parentheses "
                "and quantifier precedence)",
                SYNTAX_ERROR,
                PosRep(inptype, source_name, line, column));
@@ -561,16 +610,14 @@ WFormula_p WFormulaTSTPParse(Scanner_p in, TB_p terms)
 }
 
 
-
-
-
 /*-----------------------------------------------------------------------
 //
-// Function: WFormulaTSTPPrintFlex()
+// Function: WFormulaTSTPPrintNamed()
 //
-//   Print a formula in TSTP format. If !complete, leave of the
-//   trailing ")." for adding optional stuff. If "as_formula" is true,
-//   print clauses as (universally quantified) formulas.
+//   Print a formula in TSTP format under the given name. If
+//   !complete, leave of the trailing ")." for adding optional
+//   stuff. If "as_formula" is true, print clauses as (universally
+//   quantified) formulas.
 //
 // Global Variables: -
 //
@@ -578,12 +625,11 @@ WFormula_p WFormulaTSTPParse(Scanner_p in, TB_p terms)
 //
 /----------------------------------------------------------------------*/
 
-void WFormulaTSTPPrintFlex(FILE* out, WFormula_p form, bool fullterms,
-                           bool complete, bool as_formula)
+void WFormulaTSTPPrintNamed(FILE* out, WFormula_p form, char* name,
+                            bool fullterms, bool complete, bool as_formula)
 {
    char *typename = "plain", *formula_kind = "fof";
    bool is_untyped = TFormulaIsUntyped(form->tformula);
-
    //SigPrint(stdout, form->terms->sig);
 
    if(problemType == PROBLEM_FO)
@@ -620,6 +666,9 @@ void WFormulaTSTPPrintFlex(FILE* out, WFormula_p form, bool fullterms,
    case CPTypeConjecture:
          typename = "conjecture";
          break;
+   case CPTypeDefinition:
+         typename = "definition";
+         break;
    case CPTypeQuestion:
          typename = "question";
          break;
@@ -632,7 +681,7 @@ void WFormulaTSTPPrintFlex(FILE* out, WFormula_p form, bool fullterms,
    default:
     break;
    }
-   fprintf(out, "%s(%s, %s", formula_kind, WFormulaGetId(form), typename);
+   fprintf(out, "%s(%s, %s", formula_kind, name, typename);
    fprintf(out, ", ");
 
    if(form->is_clause)
@@ -660,12 +709,13 @@ void WFormulaTSTPPrintFlex(FILE* out, WFormula_p form, bool fullterms,
    }
 }
 
+
 /*-----------------------------------------------------------------------
 //
-// Function: WFormulaAppEncode()
+// Function: WFormulaTSTPPrintFlex()
 //
-//   Encodes terms in wrapped formula's literals using app encoding.
-//   Initial WFormula is not changed.
+//   Print a formula in TSTP format under its normal name (see
+//   WFormulaGetId()), otherwise as WFormulaTSTPPrintNamed().
 //
 // Global Variables: -
 //
@@ -673,9 +723,31 @@ void WFormulaTSTPPrintFlex(FILE* out, WFormula_p form, bool fullterms,
 //
 /----------------------------------------------------------------------*/
 
+void WFormulaTSTPPrintFlex(FILE* out, WFormula_p form, bool fullterms,
+                           bool complete, bool as_formula)
+{
+   WFormulaTSTPPrintNamed(out, form, WFormulaGetId(form), fullterms,
+                          complete, as_formula);
+}
+
+/*-----------------------------------------------------------------------
+//
+// Function: WFormulaAppEncode()
+//
+//   Encodes terms in wrapped formula's literals using app encoding.
+//   Initial WFormula is not changed. Clauses are printed as their
+//   universal closure, so that the result is a closed formula.
+//
+// Global Variables: -
+//
+// Side Effects    : Output, may create the closure in form->terms
+//
+/----------------------------------------------------------------------*/
+
 void WFormulaAppEncode(FILE* out, WFormula_p form)
 {
    char *typename = "plain", *formula_kind = "tff";
+   TFormula_p tform;
 
    switch(FormulaQueryType(form))
    {
@@ -706,8 +778,12 @@ void WFormulaAppEncode(FILE* out, WFormula_p form)
    fprintf(out, "%s(%s, %s", formula_kind, WFormulaGetId(form), typename);
    fprintf(out, ", ");
 
-   assert(!form->is_clause);
-   TFormulaAppEncode(out, form->terms, form->tformula);
+   tform = form->tformula;
+   if(form->is_clause)
+   {  /* Clause variables are implicitly universally quantified */
+      tform = TFormulaClosure(form->terms, tform, true);
+   }
+   TFormulaAppEncode(out, form->terms, tform);
    fprintf(out, ").");
 }
 

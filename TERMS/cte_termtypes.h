@@ -29,7 +29,9 @@ Created: Tue Feb 24 01:23:24 MET 1998 - Ripped out of the now obsolete
 #include <cte_signature.h>
 #include <clb_sysdate.h>
 #include <clb_ptrees.h>
+#include <clb_orderedsets.h>
 #include <clb_properties.h>
+#include <clb_bitvectors.h>
 #include <cte_simpletypes.h>
 
 
@@ -74,9 +76,11 @@ typedef enum
                                    subterm position or with a real
                                    instance (for the new rewriting
                                    scheme) */
-   TPIsShared         =  16384, /* Term is in a term bank */
+   TPHasFreeVarSet    =  16384, /* freevarset (not binding) holds the
+                                   free variables (see TFormulaFreeVarSet()) */
    TPGarbageFlag      =  32768, /* For the term bank garbage collection */
-   TPIsFreeVar        =  65536, /* For Skolemization */
+   TPIsBoundVar       =  65536, /* Bound by an enclosing quantifier
+                                   (TFormulaCollectFreeVars()) */
    TPPotentialParamod = 131072, /* This position needs to be tried for
                                    paramodulation */
    TPPosPolarity      = 1<<18,  /* In the term encoding of a formula,
@@ -99,6 +103,7 @@ typedef enum
    TPHasAppVar = 1<<28,    /* Term has an applied variable*/
    TPHasEqNeqSym = 1<<29,    /* Term contains eq or neq symbol*/
    TPHasBoolSubterm = 1<<30,    /* Term has Boolean subterms or is a Boolean term itself*/
+   TPIsConjectureTerm = 1<<31, /* Term occurs in a conjecture. */
 }TermProperties;
 
 
@@ -132,11 +137,18 @@ typedef struct termcell
    int              arity;         /* Redundant, but saves handing
                                       around the signature all the
                                       time */
-   struct termcell* binding;       /* For variable bindings,
+   union
+   {
+      struct termcell* binding;    /* For variable bindings,
                                       potentially for temporary
-                                      rewrites - it might be possible
-                                      to combine the previous two in a
-                                      union. */
+                                      rewrites. For applied
+                                      variables, the head binding
+                                      binding_cache belongs to. */
+      BitVec_p freevarset;         /* Free variables of a formula
+                                      cell (bit -f_code for each
+                                      variable), only if TPHasFreeVarSet
+                                      is set. Never on variables. */
+   };
    long             entry_no;      /* Counter for terms in a given
                                       termbank - needed for
                                       administration and external
@@ -150,12 +162,14 @@ typedef struct termcell
    struct termcell* rson;          /* a splay tree - see
                                       cte_termcellstore.[ch] */
 
+   struct tbcell* owner_bank;      /* Bank that owns this term cell and that
+                                      is responsible for lifetime management
+                                      of the term. NULL iff the term
+                                      cell is unshared (except for
+                                      variables, see TermIsShared()). */
 #ifdef ENABLE_LFHO
    struct termcell* binding_cache; /* For caching the term applied variable
                                       expands to. */
-   struct tbcell* owner_bank;      /* Bank that owns this term cell and that
-                                      is responsible for lifetime management
-                                      of the term */
 #endif
 
    struct termcell* args[];         /* Flexible array member containing the arguments */
@@ -281,6 +295,11 @@ typedef Term_p (*TermMapper_p)(void*, Term_p);
 #define TermIsPhonyAppTarget(term) (false)
 #endif
 
+/* $ite and $let are polymorphic (their type is that of their branches
+   or body) and $let has a variable arity, also in first-order logic */
+#define TermIsPolyFOOL(term) ((term)->f_code == SIG_ITE_CODE || \
+                              (term)->f_code == SIG_LET_CODE)
+
 #define TermIsTopLevelFreeVar(term) (TermIsFreeVar(term) || TermIsAppliedFreeVar(term))
 #define TermIsTopLevelDBVar(term) (TermIsDBVar(term) || TermIsAppliedDBVar(term))
 #define TermIsTopLevelAnyVar(term)  (TermIsAnyVar(term) || TermIsAppliedAnyVar(term))
@@ -309,7 +328,9 @@ typedef Term_p (*TermMapper_p)(void*, Term_p);
 #define TermIsRewritten(term) TermCellQueryProp((term), TPIsRewritten)
 #define TermIsRRewritten(term) TermCellQueryProp((term), TPIsRRewritten)
 #define TermIsTopRewritten(term) (TermIsRewritten(term)&&TermRWDemodField(term))
-#define TermIsShared(term)       TermCellQueryProp((term), TPIsShared)
+/* A term is shared if it is in a term bank. Variables are always
+   shared (in their variable bank), even if that has no term bank. */
+#define TermIsShared(term)       ((term)->owner_bank || TermIsAnyVar(term))
 
 #ifdef ENABLE_LFHO
 Term_p  MakeRewrittenTerm(Term_p orig, Term_p new, int orig_remains, struct tbcell* bank);
@@ -358,17 +379,28 @@ static inline Term_p  TermDeref(Term_p term, DerefType_p deref);
 
 static inline Term_p  TermTopCopy(Term_p source);
 
+#define TermGetBank(t)     ((t)->owner_bank)
+#define TermSetBank(t,b)   ((t)->owner_bank = (b))
+struct tbcell* TermFindBankRec(Term_p t);
+/* The bank of a term: its owner bank if it is shared, otherwise the
+   bank of its first shared subterm. NULL if there is none. */
+#define TermFindBank(t)    (TermGetBank(t) ? TermGetBank(t) : TermFindBankRec(t))
+
 void    TermStackSetProps(PStack_p stack, TermProperties prop);
 void    TermStackDelProps(PStack_p stack, TermProperties prop);
 
 #ifdef ENABLE_LFHO
 #define TermGetCache(t)    ((t)->binding_cache)
 #define TermSetCache(t,c)  ((t)->binding_cache = (c))
-#define TermGetBank(t)     ((t)->owner_bank)
-#define TermSetBank(t,b)   ((t)->owner_bank = (b))
 Term_p TermFindUnownedSubterm(Term_p term);
+/* Debugging check only: it traverses terms as trees, which can be
+   exponential in the size of shared terms. */
+#ifndef NDEBUG
 #define DBGTermCheckUnownedSubterm(out, t, location)     \
    DBGTermCheckUnownedSubtermReal((out), (t), (location))
+#else
+#define DBGTermCheckUnownedSubterm(f, t, l) (UNUSED(f), UNUSED(t), UNUSED(l))
+#endif
 void DBGTermCheckUnownedSubtermReal(FILE* out, Term_p t, char* location);
 
 #define TermIsBetaReducible(t) TermCellQueryProp((t), TPIsBetaReducible)
@@ -376,10 +408,8 @@ void DBGTermCheckUnownedSubtermReal(FILE* out, Term_p t, char* location);
 #else
 #define TermGetCache(t)    (UNUSED(t), NULL)
 #define TermSetCache(t,c)  (UNUSED(t), UNUSED(c), UNUSED(NULL))
-#define TermGetBank(t)     (UNUSED(t), NULL)
 #define TermFindUnownedSubterm(t) (UNUSED(t), NULL)
 #define DBGTermCheckUnownedSubterm(f, t, l) (UNUSED(f), UNUSED(t), UNUSED(l))
-#define TermSetBank(t,b)   (UNUSED(t), UNUSED(b), NULL)
 #define TermIsBetaReducible(t) false
 #define TermIsEtaReducible(t)  false
 #endif

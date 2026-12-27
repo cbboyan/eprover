@@ -22,6 +22,7 @@ Changes
 #include <stdlib.h>
 #include "che_enigmaticvectors.h"
 #include <che_clausesetfeatures.h>
+#include <ccl_clausefunc.h>
 
 
 /*---------------------------------------------------------------------*/
@@ -767,36 +768,30 @@ static void enigmatic_parents(EnigmaticVector_p vector, Clause_p clause,
 /----------------------------------------------------------------------*/
 void EnigmaticExtractParents(Clause_p clause, PStack_p parents)
 {
-   if (!clause->derivation) { return; }
-
-   PStackPointer j, sp;
-   DerivationCode op;
-   bool skip;
-   
-   sp = PStackGetSP(clause->derivation);
-   j = 0;
-   while (j < sp)
+   /* Follow copies made for --proof-object=3 to the original inference. */
+   Clause_p parent;
+   while((parent = ClauseStepParent(clause)))
    {
-      op = PStackElementInt(clause->derivation, j);
-      skip = (DPOpGetOpCode(op) <= DOEvalAnswers); // skip CNF simplifications
-      //skip = (DPOpGetOpCode(op) < DOEvalGC);
-      //skip = (DPOpGetOpCode(op) < DOParamod);
+      clause = parent;
+   }
+   if(!clause->derivation)
+   {
+      return;
+   }
+
+   PStackPointer j = 0;
+   while(j < PStackGetSP(clause->derivation))
+   {
+      DerivationCode op = PStackElementInt(clause->derivation, j);
+      bool skip = DPOpGetOpCode(op) <= DOEvalAnswers;
       j++;
-      if (DCOpHasCnfArg1(op))
+      /* Advance over every argument, including numbers and terms. */
+      for(int n=1; n<=DC_MAX_ARGS && DCOpHasArg(op,n); n++, j++)
       {
-         if (!skip)
+         if(!skip && DCOpHasCnfArg(op,n))
          {
             PStackPushP(parents, PStackElementP(clause->derivation, j));
          }
-         j++;
-      }
-      if (DCOpHasCnfArg2(op))
-      {
-         if (!skip)
-         {
-            PStackPushP(parents, PStackElementP(clause->derivation, j));
-         }
-         j++; 
       }
    }
 }
