@@ -669,7 +669,7 @@ static void update_finish(EnigmaticClause_p enigma, EnigmaticInfo_p info, long c
    }
 }
 
-static void enigmatic_clause(EnigmaticClause_p enigma, Clause_p clause, EnigmaticInfo_p info)
+void EnigmaticClauseBlock(EnigmaticClause_p enigma, Clause_p clause, EnigmaticInfo_p info)
 {
    EnigmaticInfoReset(info);
    info->var_offset = 0;
@@ -690,7 +690,7 @@ static long update_parent(EnigmaticVector_p vector, Clause_p parent, long num,
    {
       if (vector->mother) 
       {
-         enigmatic_clause(vector->mother, parent, info);
+         EnigmaticClauseBlock(vector->mother, parent, info);
          EnigmaticInfoReset(info);
          info->var_offset = 0;
          return 0;
@@ -707,7 +707,7 @@ static long update_parent(EnigmaticVector_p vector, Clause_p parent, long num,
    }
    if ((num == 2) && (vector->father))
    {
-      enigmatic_clause(vector->father, parent, info);
+      EnigmaticClauseBlock(vector->father, parent, info);
       EnigmaticInfoReset(info);
       info->var_offset = 0;
       return 0;
@@ -816,7 +816,7 @@ void EnigmaticClause(EnigmaticVector_p vector, Clause_p clause, EnigmaticInfo_p 
 {
    if (vector->clause) 
    {
-      enigmatic_clause(vector->clause, clause, info);
+      EnigmaticClauseBlock(vector->clause, clause, info);
       if (OutputLevel >= 2)
       {
          fprintf(GlobalOut, "#ENIGMA:INFER(%ld): ", clause->ident);

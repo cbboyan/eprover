@@ -131,7 +131,7 @@ OptCell opts[] =
    {OPT_CONCAT_CLAUSES,
       '\0', "concat",
 	  NoArg, NULL,
-	  "Concatenate two clauses into a single feature vector with shared theory "
+	  "Use C for the first clause and an implicit copy M for the second, with shared theory "
 	  "and goal sections.  Place a semi-colon after every second clause."},
    {OPT_NORMALIZE_HO,
       '\0', "normalize-ho",
@@ -321,21 +321,19 @@ static void process_clauses(FILE* out, char* filename, EnigmaticVector_p vector,
       {
          if (concat_clauses)
          {
-            clause2 = read_clause(in, info);
-            if (!clause2) { ClauseFree(clause); continue; }
+            do
+            {
+               clause2 = read_clause(in, info);
+            } while (!clause2);
             if (print_clause) { fprintf(out, COMCHAR" "); ClausePrint(out, clause2, true); fprintf(out, "\n"); }
             AcceptInpTok(in, Semicolon);
-            EnigmaticClause(vector, clause, info); // FIXME: delme
-            EnigmaticClause(vector, clause2, info);
-
+            EnigmaticClauseBlock(vector->clause, clause, info);
+            EnigmaticClauseBlock(vector->mother, clause2, info);
             print_vector(out, vector, info);
-
+            EnigmaticVectorReset(vector);
             count++;
             ClauseFree(clause);
             ClauseFree(clause2);
-            //EnigmaticClauseReset(vector); // FIXME: fix???
-            //EnigmaticClauseReset(vector);
-
          }
          else
          {
@@ -517,6 +515,24 @@ CLState_p process_options(int argc, char* argv[])
       }
    }
 
+   if (concat_clauses && features)
+   {
+      if (features->offset_clause == -1 || features->offset_mother != -1 ||
+          features->offset_father != -1 || features->offset_spirit != -1)
+      {
+         Error("--concat requires C without explicit parent blocks.", USAGE_ERROR);
+      }
+      // A bare M inherits C's parameters. Expand before map output and allocation.
+      char* spec = DStrView(features->spec);
+      char* end = spec[1] == '(' ? strchr(spec, ')') + 1 : spec + 1;
+      DStr_p pair = DStrAlloc();
+      DStrAppendBuffer(pair, spec, end - spec);
+      DStrAppendStr(pair, ":M");
+      DStrAppendStr(pair, end);
+      EnigmaticFeaturesFree(features);
+      features = EnigmaticFeaturesParse(DStrView(pair));
+      DStrFree(pair);
+   }
    if ((state->argc == 0) && features)
    {
       PrintEnigmaticFeaturesInfo(MapOut ? MapOut : GlobalOut, features);

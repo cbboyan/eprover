@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Fixed `enigmatic-features --concat` to emit separate clause blocks and
+  shared context. Regenerate pair maps and vectors together.
+
 - Fixed feature-map output crashing when only generation features are configured.
 
 - Fixed premature saturation when parental guidance revives a clause and

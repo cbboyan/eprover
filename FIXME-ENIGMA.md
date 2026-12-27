@@ -16,12 +16,6 @@ In `HEURISTICS/che_enigmaticvectors.c`, `EnigmaticProblem` allocates a `SpecFeat
 
 Compute the base statistics before deriving the classifications. Test known clause and literal counts as well as deterministic output for `C(v,t):P` under different allocator fill patterns.
 
-## Concatenated feature rows carry over between pairs
-
-In `SIMPLE_APPS/enigmatic-features.c`, the `--concat` path feeds both clauses into the same clause block and leaves it populated for the next pair. With `-f 'C(v,h)'`, two identical semicolon-terminated pairs yielded doubled hash counts in the second row.
-
-Implement the advertised pair layout with distinct clause components and shared problem context. Check that repeated pairs produce identical rows and that swapping the two clauses swaps their components.
-
 # Closed
 
 ## Vector cleanup read freed parameters
@@ -31,3 +25,10 @@ Implement the advertised pair layout with distinct clause components and shared 
 ## Generation-only feature map crashed
 
 `ProofStateTrain` now writes the selection feature specification when present and falls back to the generation feature specification otherwise. This preserves selection-only behavior and lets generation-only runs write their map.
+
+## Concatenated feature rows carried over between pairs
+
+`enigmatic-features --concat` now uses C for the first clause and an implicit M
+with the same settings for the second. Both reset after each pair. With
+`C(v,h)` and `C(v,h):T(v,h)`, repeated pairs produced identical rows and
+swapping the clauses exchanged only their two blocks.
