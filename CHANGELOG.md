@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Fixed feature-map output crashing when only generation features are configured.
+
 - Fixed premature saturation when parental guidance revives a clause and
   aggressive equality resolution produces a replacement, including the empty clause.
 

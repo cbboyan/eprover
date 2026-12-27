@@ -16,12 +16,6 @@ In `HEURISTICS/che_enigmaticvectors.c`, `EnigmaticProblem` allocates a `SpecFeat
 
 Compute the base statistics before deriving the classifications. Test known clause and literal counts as well as deterministic output for `C(v,t):P` under different allocator fill patterns.
 
-## Writing a generation-only feature map crashes
-
-In `CLAUSES/ccl_proofstate.c`, `ProofStateTrain` writes the map through `eni->sel->features` even when only the generation vector exists. On a solved problem, `--training-examples=3 --enigmatic-gen-features='M(v,h):F' --enigmatic-output-map=gen.map` reaches a null dereference.
-
-Use the generation specification for generation-only output and preserve selection-only behavior. Test the map contents as well as successful exit.
-
 ## Concatenated feature rows carry over between pairs
 
 In `SIMPLE_APPS/enigmatic-features.c`, the `--concat` path feeds both clauses into the same clause block and leaves it populated for the next pair. With `-f 'C(v,h)'`, two identical semicolon-terminated pairs yielded doubled hash counts in the second row.
@@ -33,3 +27,7 @@ Implement the advertised pair layout with distinct clause components and shared 
 ## Vector cleanup read freed parameters
 
 `EnigmaticVectorFree` now releases clause blocks before their feature specifications. Normal builds and functional checks passed for `enigmatic-features` on typed THF input and for LightGBM selection in the prover.
+
+## Generation-only feature map crashed
+
+`ProofStateTrain` now writes the selection feature specification when present and falls back to the generation feature specification otherwise. This preserves selection-only behavior and lets generation-only runs write their map.

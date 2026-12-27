@@ -673,8 +673,13 @@ void ProofStateTrain(ProofState_p state, bool print_pos, bool print_neg,
    EnigmaticSetting_p eni = state->enigmatic;
    if (eni && eni->map_out)
    {
-      PrintEnigmaticFeaturesInfo(eni->map_out, eni->sel->features);
-      PrintEnigmaticFeaturesMap(eni->map_out, eni->sel->features);
+      EnigmaticFeatures_p features = eni->sel ? eni->sel->features :
+         (eni->gen ? eni->gen->features : NULL);
+      if (features)
+      {
+         PrintEnigmaticFeaturesInfo(eni->map_out, features);
+         PrintEnigmaticFeaturesMap(eni->map_out, features);
+      }
    }
    if (eni && eni->buckets_out)
    {
