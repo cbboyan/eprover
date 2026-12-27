@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Fixed premature saturation when parental guidance revives a clause and
+  aggressive equality resolution produces a replacement, including the empty clause.
+
 - Fixed ENIGMA feature defaults leaking between selection and generation
   models. Blocks within one feature specification still share defaults.
 

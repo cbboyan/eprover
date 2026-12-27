@@ -657,11 +657,13 @@ static Clause_p insert_new_clauses(ProofState_p state, ProofControl_p control, b
    if (revive_children)
    {
 	    state->unfrozen_count+=state->frozen_store->members;
-	    handles = state->frozen_store;
 	    if (OutputLevel>=2)
 	    {
 	       fprintf(GlobalOut, "# ENIGMATIC filter: unfrozen %ld clauses.\n", state->frozen_store->members);
       }
+      /* Drain replacements produced during revival in the same pass. */
+      ClauseSetInsertSet(state->tmp_store, state->frozen_store);
+      handles = state->tmp_store;
    }
    else
    {
