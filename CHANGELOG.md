@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Fixed ENIGMA symbol caching across blocks and training outputs with
+  different anonymous or typed settings. Regenerate affected vectors.
+
 - ENIGMA now skips type declarations in both clause and problem input
   while retaining genuine `$true` axioms. Regenerate affected theory and
   problem vectors.

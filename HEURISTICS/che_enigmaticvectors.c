@@ -225,7 +225,8 @@ static char* symbol_string(EnigmaticClause_p enigma, EnigmaticInfo_p info, Term_
       }
    }
 
-   NumTree_p node = NumTreeFind(&info->symbol_cache, f_code);
+   NumTree_p* cache = &info->symbol_cache[enigma->params->anonymous][enigma->params->use_types];
+   NumTree_p node = NumTreeFind(cache, f_code);
    if (node) 
    {
       return DStrView((DStr_p)node->val1.p_val);
@@ -264,7 +265,7 @@ static char* symbol_string(EnigmaticClause_p enigma, EnigmaticInfo_p info, Term_
       DStrAppendType(dstr, type, info->sig->type_bank, enigma->params->anonymous);
    }
 
-   NumTreeStore(&info->symbol_cache, f_code, (IntOrP)(void*)dstr, (IntOrP)0L);
+   NumTreeStore(cache, f_code, (IntOrP)(void*)dstr, (IntOrP)0L);
 
    return DStrView(dstr);
 }

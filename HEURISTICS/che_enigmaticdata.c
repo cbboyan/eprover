@@ -1167,7 +1167,13 @@ EnigmaticInfo_p EnigmaticInfoAlloc()
    info->occs = NULL;
    info->sig = NULL;
    info->path = PStackAlloc();
-   info->symbol_cache = NULL;
+   for (int a = 0; a < 2; a++)
+   {
+      for (int t = 0; t < 2; t++)
+      {
+         info->symbol_cache[a][t] = NULL;
+      }
+   }
    //info->hash_cache = NULL;
    info->collect_hashes = false;
    info->hashes = NULL;
@@ -1192,16 +1198,23 @@ void EnigmaticInfoFree(EnigmaticInfo_p junk)
 {
    EnigmaticInfoReset(junk);
    PStackFree(junk->path);
-   if (junk->symbol_cache)
+   for (int a = 0; a < 2; a++)
    {
-      PStack_p stack = NumTreeTraverseInit(junk->symbol_cache);
-      NumTree_p node;
-      while ((node = NumTreeTraverseNext(stack)))
+      for (int t = 0; t < 2; t++)
       {
-         DStrFree((DStr_p)node->val1.p_val);
+         NumTree_p cache = junk->symbol_cache[a][t];
+         if (cache)
+         {
+            PStack_p stack = NumTreeTraverseInit(cache);
+            NumTree_p node;
+            while ((node = NumTreeTraverseNext(stack)))
+            {
+               DStrFree((DStr_p)node->val1.p_val);
+            }
+            NumTreeTraverseExit(stack);
+            NumTreeFree(cache);
+         }
       }
-      NumTreeTraverseExit(stack);
-      NumTreeFree(junk->symbol_cache);
    }
    //if (junk->hash_cache)
    //{

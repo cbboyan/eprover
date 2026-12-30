@@ -1,16 +1,14 @@
 # Open ENIGMA correctness issues
 
-These observations were verified on `c1579c20`. The separate premature-saturation bug during frozen-clause revival was fixed in `1a28c1b7`.
-
-## Symbol caching changes typed features
-
-In `HEURISTICS/che_enigmaticvectors.c`, `symbol_string` caches a rendered name by symbol code. The rendering also depends on the block's anonymous and typed flags. Context and clause blocks can share the cache. Training also shares one `EnigmaticInfo` between selection and generation output.
-
-For a small THF problem, compare the clause block from `C(v,t)` with the same block from `C(v,t):T(v,a)`. Initializing the theory block changes the typed clause hashes. In training, compare `--enigmatic-gen-features='M(v,t,h):F'` alone and together with `--enigmatic-sel-features='C(v,h,a)'`. The additional selection output changed parent-bearing generation rows.
-
-Scope cached strings to their rendering settings. Check that the clause block and generation rows each match their standalone controls with mixed settings.
+None currently tracked.
 
 # Closed
+
+## Symbol caching changed typed features
+
+`symbol_string` now caches names separately for each combination of `anonymous` and `use_types`. On typed THF input, the clause block matched its standalone control for all 16 combinations of clause and theory settings.
+
+On `PROVER/BOO001-1+rm_eq_rstfp.lop`, compare `#GEN#` lines from `--training-examples=3 --record-parent-clauses --enigmatic-gen-features='M(v,t,h):F'` with and without `--enigmatic-sel-features='C(v,h,a)'`. All 12 rows matched after the fix. Previously all six rows with parents differed.
 
 ## THF type declarations counted as problem clauses
 
