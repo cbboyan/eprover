@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Fixed uninitialized ENIGMA `P` block statistics. Regenerate vectors that use `P`.
+
 - Fixed `enigmatic-features --concat` to emit separate clause blocks and
   shared context. Regenerate pair maps and vectors together.
 

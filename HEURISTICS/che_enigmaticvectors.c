@@ -878,9 +878,13 @@ void EnigmaticGoal(EnigmaticVector_p vector, ClauseSet_p goal, EnigmaticInfo_p i
 
 void EnigmaticProblem(EnigmaticVector_p vector, ClauseSet_p problem, EnigmaticInfo_p info)
 {
+   if (vector->features->offset_problem == -1)
+   {
+      return;
+   }
+
    SpecFeature_p spec = SpecFeatureCellAlloc();
-   // TODO:
-   //SpecFeaturesCompute(spec, problem, info->sig);
+   SpecFeaturesCompute(spec, problem, NULL, NULL, info->bank);
    SpecLimits_p limits = CreateDefaultSpecLimits();
    SpecFeaturesAddEval(spec, limits);
 

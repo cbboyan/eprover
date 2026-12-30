@@ -10,13 +10,15 @@ For a small THF problem, compare the clause block from `C(v,t)` with the same bl
 
 Scope cached strings to their rendering settings. Check that the clause block and generation rows each match their standalone controls with mixed settings.
 
-## The P block reads uninitialized problem statistics
+## THF type declarations count as problem clauses
 
-In `HEURISTICS/che_enigmaticvectors.c`, `EnigmaticProblem` allocates a `SpecFeatureCell` and calls `SpecFeaturesAddEval` before computing the statistics for the supplied clause set. Changing the allocator fill pattern changed the emitted `P` values on identical THF input.
-
-Compute the base statistics before deriving the classifications. Test known clause and literal counts as well as deterministic output for `C(v,t):P` under different allocator fill patterns.
+With two type declarations (`a:$i` and `p:$i>$o`) and two axioms (`p @ a` and `~(p @ a)`), `enigmatic-features -f 'C(v,t):P' -p example.p example.p` emits two rows but reports four clauses and four literals. The problem context includes the declarations as unit clauses. Verify that both counts become two while genuine axioms are preserved.
 
 # Closed
+
+## The P block read uninitialized problem statistics
+
+`EnigmaticProblem` now calls `SpecFeaturesCompute` before `SpecFeaturesAddEval`. With `C(v,t):P`, output matched byte for byte under `MALLOC_PERTURB_=42` and `99`. Two CNF clauses (`p(a)` and `~p(X) | q(X)`) gave two clauses and three literals. Two quantified THF axioms without type declarations gave two clauses and two literals.
 
 ## Vector cleanup read freed parameters
 
