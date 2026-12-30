@@ -37,6 +37,7 @@ typedef struct wformula_cell
 {
    FormulaProperties     properties;
    bool                  is_clause;
+   bool                  is_type_decl; /* TSTP type declaration */
    long                  ident;
    TB_p                  terms;
    ClauseInfo_p          info;

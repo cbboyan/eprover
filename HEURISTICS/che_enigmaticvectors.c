@@ -949,7 +949,7 @@ void EnigmaticInitProblem(EnigmaticVector_p vector, EnigmaticInfo_p info,
       WFormula_p handle;
       for (handle=f_axioms->anchor->succ; handle!=f_axioms->anchor; handle=handle->succ)
       {
-         if ((!FormulaQueryProp(handle, CPInputFormula)) || (!handle->info))
+         if (handle->is_type_decl || !FormulaQueryProp(handle, CPInputFormula) || !handle->info)
          {
             continue;
          }

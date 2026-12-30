@@ -10,11 +10,11 @@ For a small THF problem, compare the clause block from `C(v,t)` with the same bl
 
 Scope cached strings to their rendering settings. Check that the clause block and generation rows each match their standalone controls with mixed settings.
 
-## THF type declarations count as problem clauses
-
-With two type declarations (`a:$i` and `p:$i>$o`) and two axioms (`p @ a` and `~(p @ a)`), `enigmatic-features -f 'C(v,t):P' -p example.p example.p` emits two rows but reports four clauses and four literals. The problem context includes the declarations as unit clauses. Verify that both counts become two while genuine axioms are preserved.
-
 # Closed
+
+## THF type declarations counted as problem clauses
+
+Both ENIGMA input paths now check `WFormulaCell.is_type_decl`. With two declarations (`a:$i` and `p:$i>$o`) and two axioms (`p @ a` and `~(p @ a)`), `enigmatic-features -f 'C(v,t):P' -p example.p example.p` reports two clauses and two literals. Adding a genuine `$true` axiom raises both counts and the row count to three. Adding an unused type declaration leaves `C(v,t):T(v,t):P` output unchanged.
 
 ## The P block read uninitialized problem statistics
 

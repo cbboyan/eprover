@@ -133,6 +133,7 @@ WFormula_p DefaultWFormulaAlloc(void)
 
    handle->properties = CPIgnoreProps;
    handle->is_clause  = false;
+   handle->is_type_decl = false;
    handle->ident      = 0;
    handle->terms      = NULL;
    handle->info       = NULL;
@@ -218,6 +219,7 @@ WFormula_p WFormulaFlatCopy(WFormula_p form)
 
    res->properties = form->properties;
    res->is_clause  = form->is_clause;
+   res->is_type_decl = form->is_type_decl;
    res->ident      = form->ident;
    res->terms      = form->terms;
    res->tformula   = form->tformula;
@@ -521,6 +523,7 @@ WFormula_p WFormulaTSTPParse(Scanner_p in, TB_p terms)
 
       tform = TFormulaPropConstantAlloc(terms, true);
       handle = WTFormulaAlloc(terms, tform);
+      handle->is_type_decl = true;
    }
    else
    {

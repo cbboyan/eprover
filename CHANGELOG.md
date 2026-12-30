@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- ENIGMA now skips type declarations in both clause and problem input
+  while retaining genuine `$true` axioms. Regenerate affected theory and
+  problem vectors.
+
 - Fixed uninitialized ENIGMA `P` block statistics. Regenerate vectors that use `P`.
 
 - Fixed `enigmatic-features --concat` to emit separate clause blocks and
